@@ -1,0 +1,31 @@
+<%- include('header', {title:'Login'}) %>
+</main>
+<div class="login-wrap"><div class="login">
+  <div class="logo">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
+    <span class="nm"><%= company %><small>Branch · Pondicherry Main HUB · Admin</small></span>
+  </div>
+  <h1>Sign in to continue</h1>
+  <p class="muted" style="margin-top:0">Enter your credentials manually to sign in</p>
+  <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+  <form method="post" action="/login" autocomplete="off">
+    <label for="u">Username</label>
+    <input id="u" type="text" name="username" value="" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter username" required autofocus>
+    <label for="p">Password</label>
+    <input id="p" type="password" name="password" value="" autocomplete="new-password" placeholder="Enter password" required>
+    <p style="margin-top:16px"><button style="width:100%;padding:12px">Log in</button></p>
+  </form>
+</div></div>
+<script>
+(function(){
+  window.addEventListener('pageshow', function(ev){
+    if (ev.persisted) {
+      var u = document.getElementById('u'), p = document.getElementById('p');
+      if (u) u.value = '';
+      if (p) p.value = '';
+    }
+  });
+})();
+</script>
+<main style="display:none">
+<%- include('footer') %>

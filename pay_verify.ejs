@@ -1,0 +1,49 @@
+<div class="panel" id="ho-verify-queue" style="overflow-x:auto">
+  <h2>
+    <span>Admin Payment Verifications</span>
+    <span class="tag <%= pendingPaymentCount > 0 ? 'BOOKED' : 'DELIVERED' %>">Pending Verification: <%= pendingPaymentCount %></span>
+  </h2>
+  <% if (!paymentSubmissions || !paymentSubmissions.length) { %>
+    <p class="muted" style="margin:0">No branch UPI payment proofs submitted yet.</p>
+  <% } else { %>
+  <table>
+    <thead>
+      <tr>
+        <th>Branch</th><th>Submitted</th><th class="r">Amount</th><th>UPI Txn ID</th><th>Screenshot</th><th>Status</th><th>HUB Action / Status</th>
+      </tr>
+    </thead>
+    <tbody>
+    <% paymentSubmissions.forEach(function(hp){ %>
+      <tr>
+        <td><strong><%= hp.branch_name %></strong> <span class="muted">(<%= hp.branch_code %>)</span></td>
+        <td class="muted"><%= String(hp.submitted_at).slice(0,16) %><br><%= hp.submitted_by_name %></td>
+        <td class="r"><strong>₹ <%= fmt(hp.amount) %></strong></td>
+        <td><code><%= hp.upi_txn_id %></code><% if (hp.note) { %><br><span class="muted" style="font-size:12px"><%= hp.note %></span><% } %></td>
+        <td><a href="/payments/<%= hp.id %>/screenshot" target="_blank" rel="noopener" title="Open full screenshot"><img class="proof-thumb" src="/payments/<%= hp.id %>/screenshot" alt="UPI Proof"></a></td>
+        <td><span class="tag <%= hp.status %>"><%= hp.status %></span></td>
+        <td>
+          <% if (hp.status === 'PENDING') { %>
+            <div class="row" style="gap:6px;flex-wrap:nowrap">
+              <form method="post" action="/payments/<%= hp.id %>/verify" class="row" style="gap:4px;flex-wrap:nowrap">
+                <input type="text" name="verify_note" placeholder="Verify note" style="width:110px;padding:5px 8px;font-size:12px">
+                <button class="small teal">Verify &amp; Close Ledger</button>
+              </form>
+              <form method="post" action="/payments/<%= hp.id %>/reject" class="row" style="gap:4px;flex-wrap:nowrap">
+                <input type="text" name="verify_note" placeholder="Reject reason" style="width:105px;padding:5px 8px;font-size:12px">
+                <button class="small danger">Reject</button>
+              </form>
+            </div>
+          <% } else { %>
+            <span class="muted" style="font-size:12.5px">
+              <%= hp.verified_by_name || 'HUB' %> · <%= hp.verified_at ? String(hp.verified_at).slice(0,16) : '' %>
+              <% if (hp.verify_note) { %><br><%= hp.verify_note %><% } %>
+            </span>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+

@@ -1,0 +1,76 @@
+<%- include('header', {title:'New Trip'}) %>
+<div class="row" style="justify-content:space-between;margin-bottom:14px">
+  <h1 style="margin:0">New Trip</h1>
+  <a class="btn line small" href="/vehicles">Add / Manage Vehicles</a>
+</div>
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<form method="post" action="/trips" id="tf">
+<div class="grid" style="grid-template-columns:minmax(0,2fr) minmax(280px,1fr);align-items:start">
+  <div class="panel"><h2><span>Select parcels to load</span></h2>
+    <% if (user.is_admin) { %>
+    <label for="from_b">Origin branch *</label>
+    <select id="from_b" name="from_branch_id" onchange="location='/trips/new?from='+this.value">
+      <% allBranches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(fromBranch)===Number(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+    </select>
+    <% } %>
+    <label for="to">Destination *</label>
+    <select id="to" name="to_branch_id" data-from="<%= fromBranch %>" required>
+      <option value="">Select destination</option>
+      <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= String(b.id)===String(to)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %></select>
+    <% if (!to) { %><p class="muted">Select a destination to see parcels waiting to be loaded.</p>
+    <% } else if (!parcels.length) { %><p class="muted">No booked parcels waiting for this destination.</p>
+    <% } else { %>
+    <div style="overflow-x:auto"><table><thead><tr><th><input type="checkbox" id="all" aria-label="Select all"></th><th>LR no</th><th>Receiver</th><th>Payment</th><th class="r">Freight</th><th class="r">Amount</th></tr></thead><tbody>
+    <% parcels.forEach(function(p){ %><tr>
+      <td><input type="checkbox" class="pk" name="ids" value="<%= p.id %>" data-pay="<%= p.payment_type %>" data-amt="<%= p.net_amount %>" data-fr="<%= p.freight %>"></td>
+      <td><%= p.lr_no %></td><td><%= p.receiver_name %></td><td><span class="tag <%= p.payment_type %>"><%= p.payment_type.replace('_',' ') %></span></td>
+      <td class="r"><%= fmt(p.freight) %></td><td class="r">₹ <%= fmt(p.net_amount) %></td></tr><% }) %>
+    </tbody></table></div><% } %>
+  </div>
+  <div class="panel sticky"><h2><span>Vehicle &amp; totals</span></h2>
+    <% if (vehicles.length) { %>
+      <label for="vpick">Quick-pick saved vehicle</label>
+      <select id="vpick">
+        <option value="">-- Optional: pick saved vehicle --</option>
+        <% vehicles.forEach(function(v){ %>
+          <option value="<%= v.id %>" data-vno="<%= v.vehicle_no %>" data-dn="<%= v.driver_name || '' %>" data-dm="<%= v.driver_mobile || '' %>"><%= v.vehicle_no %> (<%= v.vehicle_type %>)<%= v.driver_name ? ' · ' + v.driver_name : '' %></option>
+        <% }) %>
+      </select>
+    <% } %>
+    <label for="vn">Vehicle number *</label><input id="vn" type="text" name="vehicle_no" value="<%= draft ? draft.vehicle_no : '' %>" placeholder="PY 01 AB 1234" style="text-transform:uppercase" required>
+    <label for="dn">Driver name</label><input id="dn" type="text" name="driver_name" value="<%= draft ? draft.driver_name : '' %>">
+    <label for="dm">Driver mobile</label><input id="dm" type="text" name="driver_mobile" value="<%= draft ? draft.driver_mobile : '' %>" inputmode="tel">
+    <div class="kpi" style="margin-top:14px">
+      <div><small>Parcels</small><b id="k_c">0</b></div><div><small>Freight</small><b>₹ <span id="k_f">0.00</span></b></div>
+      <div><small>To collect at dest.</small><b>₹ <span id="k_t">0.00</span></b></div><div><small>Already paid</small><b>₹ <span id="k_p">0.00</span></b></div>
+    </div>
+    <button style="width:100%;padding:13px" id="go" disabled>Load &amp; dispatch trip</button>
+  </div>
+</div>
+</form>
+<script>
+(function(){
+  var pk=[].slice.call(document.querySelectorAll('.pk')),all=document.getElementById('all'),vp=document.getElementById('vpick');
+  var f2=function(x){return (Math.round(x*100)/100).toFixed(2)};
+  function calc(){var c=0,fr=0,tp=0,pd=0;pk.forEach(function(e){if(!e.checked)return;c++;fr+=+e.dataset.fr;
+    if(e.dataset.pay==='TO_PAY')tp+=+e.dataset.amt; if(e.dataset.pay==='PAID')pd+=+e.dataset.amt;});
+    k_c.textContent=c;k_f.textContent=f2(fr);k_t.textContent=f2(tp);k_p.textContent=f2(pd);go.disabled=!c;}
+  pk.forEach(function(e){e.addEventListener('change',calc)});
+  if(all)all.addEventListener('change',function(){pk.forEach(function(e){e.checked=all.checked});calc()});
+  var toSel=document.getElementById('to');
+  if(toSel)toSel.addEventListener('change',function(){
+    var q='?from='+encodeURIComponent(toSel.dataset.from||'')+'&to='+encodeURIComponent(toSel.value||'')+
+      '&vn='+encodeURIComponent((document.getElementById('vn')||{}).value||'')+
+      '&dn='+encodeURIComponent((document.getElementById('dn')||{}).value||'')+
+      '&dm='+encodeURIComponent((document.getElementById('dm')||{}).value||'');
+    location='/trips/new'+q;
+  });
+  if(vp)vp.addEventListener('change',function(){
+    var o=vp.options[vp.selectedIndex]; if(!o||!o.value)return;
+    document.getElementById('vn').value=o.dataset.vno||'';
+    document.getElementById('dn').value=o.dataset.dn||'';
+    document.getElementById('dm').value=o.dataset.dm||'';
+  });
+})();
+</script>
+<%- include('footer') %>

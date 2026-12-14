@@ -1,0 +1,146 @@
+<%- include('header', {title:'Dashboard'}) %>
+<div class="hero <%= user.is_hub ? 'hub-hero' : '' %>">
+  <div style="position:relative;z-index:1">
+    <div class="sub"><%= user.branch_name %> <%= user.is_hub ? 'Main HUB Manager' : 'Branch Manager' %></div>
+    <h1>Hi <%= user.name %>, welcome back</h1>
+    <div class="chips">
+      <div class="chip"><small>Total Bookings</small><b><%= stats.total_bookings.c %></b></div>
+      <div class="chip"><small>Today's Bookings</small><b><%= stats.today.c %></b></div>
+      <div class="chip"><small>Upcoming Trips</small><b><%= tripOverview.dispatched %> Active (<%= tripOverview.total_trips %>)</b></div>
+      <div class="chip"><small>Incoming Parcels</small><b><%= stats.incoming.c %></b></div>
+      <div class="chip"><small>Ready for Delivery</small><b><%= stats.stock.c %></b></div>
+      <% if (hubSummary) { %>
+        <div class="chip"><small>HUB Transfers Pending</small><b><%= hubSummary.net.pending_transfers || 0 %></b></div>
+      <% } %>
+    </div>
+  </div>
+  <div class="acts">
+    <a class="btn amber" href="/booking">Bookings</a>
+    <a class="btn teal" href="/delivery">Deliveries</a>
+    <a class="btn line" href="/trips">Trips (<%= tripOverview.total_trips %>)</a>
+    <% if (user.is_hub || user.is_admin) { %>
+      <a class="btn indigo" href="/hub">HUB Control</a>
+    <% } %>
+  </div>
+</div>
+
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<div class="sec-title">Total Bookings Summary</div>
+<div class="cards" style="margin-bottom:22px">
+  <% [
+    ['today', "Today's Booking", 'Parcels booked today'],
+    ['to_load', 'To Be Loaded (Stock)', 'Awaiting vehicle dispatch'],
+    ['loaded', 'Loaded But Not Received', 'In transit to destination']
+  ].forEach(function(k){ %>
+    <a class="card" href="/parcels?view=<%= k[0] %>"><div class="t"><%= k[1] %></div><div class="n"><%= stats[k[0]].c %></div><div class="a"><%= k[2] %></div></a>
+  <% }) %>
+</div>
+
+<div class="sec-title dl">Delivery &amp; HUB Escalations</div>
+<div class="cards" style="margin-bottom:22px">
+  <% [
+    ['incoming', 'To Be Received', 'Dispatched / incoming parcels'],
+    ['stock', 'To Be Delivered (Stock)', 'Arrived at branch'],
+    ['delivered_today', "Today's Delivery", 'Completed today'],
+    ['hub_transfers', 'Transferred to HUB', 'Escalated to HUB']
+  ].forEach(function(k){ %>
+    <a class="card <%= k[0]==='hub_transfers' ? 'warn' : 'out' %>" href="/parcels?view=<%= k[0] %>"><div class="t"><%= k[1] %></div><div class="n"><%= stats[k[0]].c %></div><div class="a"><%= k[2] %></div></a>
+  <% }) %>
+</div>
+
+<div class="sec-title dl" id="trips-overview">Trips Overview (<%= tripOverview.total_trips %> Total Trips)</div>
+<div class="panel" style="overflow-x:auto">
+  <div class="list-summary-bar dl">
+    <div><small>Total Trips</small><b><%= tripOverview.total_trips %></b></div>
+    <div><small>Upcoming / Dispatched</small><b><%= tripOverview.dispatched %></b></div>
+    <div><small>Arrived Trips</small><b><%= tripOverview.arrived %></b></div>
+    <div><small>Arriving Here (Active)</small><b><%= tripOverview.incoming_active %></b></div>
+    <div><small>Outgoing Here (Active)</small><b><%= tripOverview.outgoing_active %></b></div>
+    <div><small>Total Loaded Parcels</small><b><%= tripOverview.loaded_parcels %></b></div>
+  </div>
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <span class="muted" style="font-size:13px"><%= user.is_hub ? 'Upcoming and dispatched vehicles across all branches awaiting arrival' : 'Upcoming vehicles arriving at or departing from your branch' %></span>
+    <div class="row">
+      <a class="btn line small" href="/trips">All Trips</a>
+      <a class="btn small" href="/trips/new">New Trip</a>
+    </div>
+  </div>
+  <% if (!upcomingTrips.length) { %>
+    <p class="muted" style="margin:0">No upcoming trips in transit right now.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>Trip No</th><th>Direction</th><th>Vehicle &amp; Driver</th><th>Route</th><th>Dispatched</th><th class="r">Parcels</th><th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+      <% upcomingTrips.forEach(function(t){ const arrivingHere = Number(t.to_branch_id) === Number(user.branch_id); %>
+        <tr>
+          <td><a href="/trips/<%= t.id %>"><strong><%= t.trip_no %></strong></a></td>
+          <td>
+            <% if (arrivingHere) { %>
+              <span class="tag IN_TRANSIT">Arriving</span>
+            <% } else if (Number(t.from_branch_id) === Number(user.branch_id)) { %>
+              <span class="tag BOOKED">Outgoing</span>
+            <% } else { %>
+              <span class="tag DISPATCHED">In Transit</span>
+            <% } %>
+          </td>
+          <td><strong><%= t.vehicle_no %></strong><% if (t.driver_name || t.driver_mobile) { %><br><span class="muted" style="font-size:12px"><%= t.driver_name || '' %> <%= t.driver_mobile || '' %></span><% } %></td>
+          <td><%= t.from_name %> → <%= t.to_name %></td>
+          <td class="muted"><%= t.dispatched_at ? t.dispatched_at.slice(0,16) : '—' %></td>
+          <td class="r"><%= t.cnt %></td>
+          <td>
+            <div class="row" style="gap:6px">
+              <a class="btn line small" href="/trips/<%= t.id %>">Manifest</a>
+              <% if (arrivingHere || user.is_hub) { %>
+                <form method="post" action="/trips/<%= t.id %>/arrive"><button class="small teal">Mark Arrived</button></form>
+              <% } %>
+            </div>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+
+<% if (hubSummary) { %>
+<div class="sec-title hub">Centralized Pondicherry HUB Overview</div>
+<div class="panel" style="overflow-x:auto">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <div>
+      Network total parcels: <strong><%= hubSummary.net.total_parcels || 0 %></strong> ·
+      In transit: <strong><%= hubSummary.net.in_transit || 0 %></strong> ·
+      Pending HUB transfers: <strong><%= hubSummary.net.pending_transfers || 0 %></strong>
+    </div>
+    <div class="row">
+      <a class="btn small" href="/hub">Open Full HUB Control Center</a>
+    </div>
+  </div>
+  <% if (hubSummary.pendingTransfers.length) { %>
+    <table>
+      <thead><tr><th>LR No</th><th>Route</th><th>Receiver</th><th>Transfer Reason</th><th>Action</th></tr></thead>
+      <tbody>
+      <% hubSummary.pendingTransfers.forEach(function(p){ %>
+        <tr>
+          <td><a href="/parcel/<%= p.id %>"><strong><%= p.lr_no %></strong></a></td>
+          <td><%= p.from_name %> → <%= p.to_name %></td>
+          <td><%= p.receiver_name %> <span class="muted"><%= p.receiver_mobile %></span></td>
+          <td style="color:var(--brand);font-weight:600"><%= p.hub_transfer_reason || 'Undeliverable at branch' %></td>
+          <td>
+            <form method="post" action="/hub/parcel/<%= p.id %>/status"><input type="hidden" name="status" value="DELIVERED"><button class="small teal">Deliver Parcel</button></form>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  <% } else { %>
+    <p class="muted" style="margin:0">No undeliverable parcels transferred to HUB right now.</p>
+  <% } %>
+</div>
+<% } %>
+<%- include('footer') %>

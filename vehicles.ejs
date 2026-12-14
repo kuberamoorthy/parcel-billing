@@ -1,0 +1,77 @@
+<%- include('header', {title:'Vehicles'}) %>
+<div class="row" style="justify-content:space-between;margin-bottom:16px">
+  <div>
+    <h1 style="margin-bottom:2px">Vehicles</h1>
+    <p class="muted" style="margin:0">Manage trucks, vans, and drivers for trip loading</p>
+  </div>
+  <button type="button" id="toggleVeh">Add Vehicle</button>
+</div>
+
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<div id="addVehBox" class="modal-card <%= (!error && vehicles.length) ? 'hidden' : '' %>">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">New Vehicle</h2>
+    <button type="button" class="line small" id="closeVeh">Close</button>
+  </div>
+  <form method="post" action="/vehicles">
+    <div class="grid g3">
+      <div><label for="vno">Vehicle Number *</label><input id="vno" type="text" name="vehicle_no" placeholder="e.g. PY 01 AB 1234" style="text-transform:uppercase" required></div>
+      <div><label for="vtype">Vehicle Type</label>
+        <select id="vtype" name="vehicle_type">
+          <option>Cargo Van</option><option>Mini Truck</option><option>Lorry</option><option>Pickup</option><option>Tempo</option><option>Two Wheeler</option>
+        </select>
+      </div>
+      <div><label for="vdn">Driver Name</label><input id="vdn" type="text" name="driver_name" placeholder="Driver full name"></div>
+      <div><label for="vdm">Driver Mobile</label><input id="vdm" type="text" name="driver_mobile" inputmode="tel" placeholder="10-digit mobile"></div>
+      <% if (canPickBranch) { %>
+      <div><label for="vbr">Branch</label>
+        <select id="vbr" name="branch_id">
+          <option value="">All Branches (Shared)</option>
+          <% branches.forEach(function(b){ %><option value="<%= b.id %>"><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+        </select>
+      </div>
+      <% } %>
+      <div><label for="vnt">Notes</label><input id="vnt" type="text" name="notes" placeholder="Route / capacity notes"></div>
+    </div>
+    <p style="margin:14px 0 0"><button>Save Vehicle</button></p>
+  </form>
+</div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Registered Vehicles (<%= vehicles.length %>)</span></h2>
+  <% if (!vehicles.length) { %><p class="muted">No vehicles added yet. Click <strong>Add Vehicle</strong> above to add your first vehicle.</p><% } else { %>
+  <table>
+    <thead><tr><th>Vehicle No</th><th>Type</th><th>Driver</th><th>Mobile</th><th>Branch</th><th>Notes</th><th>Added By</th><th></th></tr></thead>
+    <tbody>
+    <% vehicles.forEach(function(v){ %>
+      <tr>
+        <td><strong><%= v.vehicle_no %></strong></td>
+        <td><span class="tag"><%= v.vehicle_type %></span></td>
+        <td><%= v.driver_name || '—' %></td>
+        <td><%= v.driver_mobile || '—' %></td>
+        <td><%= v.branch_name || 'Shared' %></td>
+        <td class="muted"><%= v.notes || '—' %></td>
+        <td class="muted"><%= v.added_by || '—' %></td>
+        <td class="r">
+          <% if (canPickBranch || v.branch_id === user.branch_id) { %>
+          <form method="post" action="/vehicles/<%= v.id %>/delete" data-confirm="Remove vehicle <%= v.vehicle_no %>?" onsubmit="return confirm(this.dataset.confirm)"><button class="small danger">Delete</button></form>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<script>
+(function(){
+  var box=document.getElementById('addVehBox'), btn=document.getElementById('toggleVeh'), cls=document.getElementById('closeVeh');
+  if(btn) btn.addEventListener('click',function(){ box.classList.toggle('hidden'); if(!box.classList.contains('hidden')) document.getElementById('vno').focus(); });
+  if(cls) cls.addEventListener('click',function(){ box.classList.add('hidden'); });
+})();
+</script>
+<%- include('footer') %>
+

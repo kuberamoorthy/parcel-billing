@@ -1,0 +1,169 @@
+<div class="panel" id="commission-pay-box">
+  <h2>
+    <span>Pay to Admin · Consolidated Hub Billing (<%= hubCommission.name %> · ₹ <%= hubCommission.fee_rate %> / Bill)</span>
+    <span class="tag <%= hubCommission.total_outstanding > 0 ? 'UNPAID' : 'PAID' %>">
+      <%= hubCommission.total_outstanding > 0 ? 'Outstanding: ₹ ' + fmt(hubCommission.total_outstanding) : 'All Bills Paid (₹ 0.00)' %>
+    </span>
+  </h2>
+
+  <% if (typeof allowHubSwitch !== 'undefined' && allowHubSwitch && branches && branches.length > 1) { %>
+  <form method="get" action="<%= commissionSwitchAction || returnTo.split('?')[0] %>" class="row" style="margin-bottom:14px">
+    <label for="comm_br_sw" style="margin:0">Viewing Hub Consolidated Billing</label>
+    <select id="comm_br_sw" name="<%= commissionSwitchParam || 'pay_branch' %>" style="width:auto" onchange="this.form.submit()">
+      <% branches.forEach(function(b){ %>
+        <option value="<%= b.id %>" <%= Number(hubCommission.id)===Number(b.id)?'selected':'' %>><%= b.name %> (<%= b.code %>) · HUB</option>
+      <% }) %>
+    </select>
+    <span class="formula-pill">Branches + Hub → Consolidated Billing → Hub → Admin</span>
+  </form>
+  <% } else { %>
+    <div style="margin-bottom:12px"><span class="formula-pill">Consolidated Flow: Branches + Hub → <%= hubCommission.name %> HUB → Admin (Total Bills × ₹ <%= hubCommission.fee_rate %>)</span></div>
+  <% } %>
+
+  <div class="list-summary-bar">
+    <div><small><%= hubCommission.name %> Own Bills</small><b><%= hubCommission.hub_total_bills %></b></div>
+    <div><small>Branches Bills (<%= (hubCommission.associated_branches || []).length %> br)</small><b><%= hubCommission.branches_total_bills %></b></div>
+    <div><small>Consolidated Total Bills</small><b><%= hubCommission.total_bills %></b></div>
+    <div><small>Consolidated Billed Value</small><b>₹ <%= fmt(hubCommission.total_billed) %></b></div>
+    <div><small>Total Payable (× ₹<%= hubCommission.fee_rate %>)</small><b>₹ <%= fmt(hubCommission.total_payable) %></b></div>
+    <div><small>Verified Paid</small><b>₹ <%= fmt(hubCommission.total_paid) %></b></div>
+    <div><small>Total Outstanding</small><b class="<%= hubCommission.total_outstanding > 0 ? 'neg' : '' %>">₹ <%= fmt(hubCommission.total_outstanding) %></b></div>
+  </div>
+
+  <% if (hubCommission.branch_breakdown && hubCommission.branch_breakdown.length) { %>
+  <div style="margin-bottom:16px;overflow-x:auto">
+    <table>
+      <thead>
+        <tr>
+          <th>Source (Hub / Branch)</th><th>Role</th><th class="r">Bills (<%= curMonth %>)</th><th class="r">Billed (<%= curMonth %>)</th><th class="r">Total Bills</th><th class="r">Total Billed</th><th>Payment Flow</th>
+        </tr>
+      </thead>
+      <tbody>
+      <% hubCommission.branch_breakdown.forEach(function(bb){ %>
+        <tr>
+          <td><strong><%= bb.name %></strong> <span class="muted">(<%= bb.code %>)</span></td>
+          <td><% if (bb.is_hub) { %><span class="role-pill hub">Main HUB</span><% } else { %><span class="role-pill br">Branch</span><% } %></td>
+          <td class="r"><%= bb.month_bills %></td>
+          <td class="r">₹ <%= fmt(bb.month_billed) %></td>
+          <td class="r"><strong><%= bb.total_bills %></strong></td>
+          <td class="r"><strong>₹ <%= fmt(bb.total_billed) %></strong></td>
+          <td class="muted" style="font-size:12px"><%= bb.is_hub ? 'Consolidated payer to Admin' : ('Consolidated under ' + hubCommission.name + ' HUB') %></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+
+  <div class="qr-grid">
+    <div class="qr-box">
+      <div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Admin Receiving Payment QR</div>
+      <% if (commissionUpi && commissionUpi.configured) { %>
+        <% if (commissionUpi.hasCustomQr) { %>
+          <div class="qr-img-wrap"><img src="<%= commissionUpi.customQrUrl %>" alt="Admin Receiving Payment QR Code"></div>
+        <% } else if (commissionUpi.hasUpiId && commissionUpi.qrSvg) { %>
+          <div class="qr-svg-wrap"><%- commissionUpi.qrSvg %></div>
+        <% } %>
+        <div style="font-size:13px;font-weight:700;color:var(--slate-navy);margin-top:4px"><%= commissionUpi.upiName %></div>
+        <% if (commissionUpi.upiId) { %>
+          <div class="muted" style="font-size:12px;word-break:break-all"><%= commissionUpi.upiId %></div>
+        <% } %>
+        <% if (commissionUpi.payNote) { %>
+          <div class="muted" style="font-size:11.5px;margin-top:4px"><%= commissionUpi.payNote %></div>
+        <% } %>
+        <% if (commissionUpi.hasUpiId && commissionUpi.amount > 0) { %>
+          <div style="margin-top:6px;font-size:13px;font-weight:700;color:var(--royal-blue)">Outstanding Amount: ₹ <%= fmt(commissionUpi.amount) %></div>
+          <p style="margin:8px 0 0"><a class="btn small line" href="<%= commissionUpi.upiUri %>">Open in UPI App</a></p>
+        <% } else if (commissionUpi.amount <= 0) { %>
+          <div class="muted" style="margin-top:6px;font-size:12px">No commission due (₹ 0.00)</div>
+        <% } else { %>
+          <div style="margin-top:6px;font-size:13px;font-weight:700;color:var(--royal-blue)">Payable Amount: ₹ <%= fmt(hubCommission.total_outstanding) %></div>
+        <% } %>
+      <% } else { %>
+        <div class="qr-placeholder">
+          <strong>Admin QR Code Not Configured Yet</strong>
+          <p style="margin:6px 0 0">System Admin has not configured the receiving QR code yet for ₹ <%= fmt(hubCommission.total_outstanding) %>.</p>
+          <% if (user && user.is_admin) { %>
+            <p style="margin:8px 0 0"><a class="btn small" href="/admin#company-settings">Configure Admin Payment QR</a></p>
+          <% } %>
+        </div>
+      <% } %>
+      <div class="muted" style="font-size:11.5px;margin-top:8px">
+        <%= curMonth %>: <strong><%= hubCommission.month_bills %> consolidated bills</strong> = <strong>₹ <%= fmt(hubCommission.month_payable) %></strong>
+        (<span class="tag <%= hubCommission.month_status %>"><%= hubCommission.month_status === 'PAID' ? 'Paid' : 'Unpaid' %></span>)
+      </div>
+    </div>
+
+    <div>
+      <h3 style="margin:0 0 6px;font-size:15px;color:var(--slate-navy)">Submit Consolidated Hub Payment to Admin</h3>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">
+        Scan Admin's receiving QR code to pay the consolidated ₹<%= hubCommission.fee_rate %>/bill commission (<strong><%= hubCommission.name %> HUB + associated branches</strong>), then submit the UPI Transaction ID / Reference.
+        <strong>System Admin verifies the payment and marks it Paid.</strong>
+      </p>
+      <form method="post" action="/commission-payments/submit" autocomplete="off">
+        <input type="hidden" name="return_to" value="<%= returnTo %>">
+        <input type="hidden" name="branch_id" value="<%= hubCommission.id %>">
+        <input type="hidden" name="screenshot_dataurl" id="comm_ss_data">
+        <input type="hidden" name="screenshot_name" id="comm_ss_name">
+        <div class="grid g2">
+          <div>
+            <label for="comm_month">Billing Month *</label>
+            <input id="comm_month" type="month" name="bill_month" value="<%= curMonth %>" required>
+          </div>
+          <div>
+            <label for="comm_amt">Amount Paid (₹) *</label>
+            <% const suggestedCommAmt = hubCommission.month_outstanding > 0 ? hubCommission.month_outstanding : hubCommission.total_outstanding; %>
+            <input id="comm_amt" type="number" step="0.01" min="0.01" name="amount" value="<%= suggestedCommAmt > 0 ? suggestedCommAmt.toFixed(2) : '' %>" placeholder="0.00" required>
+          </div>
+          <div>
+            <label for="comm_txn">UPI Transaction ID / Reference *</label>
+            <input id="comm_txn" type="text" name="upi_txn_id" placeholder="e.g. 512345678901" maxlength="100" required>
+          </div>
+          <div>
+            <label for="comm_ss_file">Payment Screenshot (Optional PNG/JPG)</label>
+            <input id="comm_ss_file" type="file" accept="image/png,image/jpeg,image/webp">
+            <img id="comm_ss_prev" class="proof-preview" alt="Commission payment preview">
+          </div>
+        </div>
+        <label for="comm_note">Notes / Remarks</label>
+        <input id="comm_note" type="text" name="note" maxlength="255" placeholder="Optional reference note">
+        <p style="margin:12px 0 0"><button class="indigo" type="submit">Submit Consolidated Payment to Admin</button></p>
+      </form>
+    </div>
+  </div>
+
+  <% if (commissionPayments && commissionPayments.length) { %>
+  <div style="margin-top:16px;overflow-x:auto">
+    <h3 style="margin:0 0 8px;font-size:14px;color:var(--slate-navy)">Hub Commission Payment History (<%= commissionPayments.length %>)</h3>
+    <table>
+      <thead><tr><th>Month</th><th>Submitted</th><th class="r">Consolidated Bills</th><th class="r">Amount</th><th>UPI Txn / Ref</th><th>Proof</th><th>Status</th><th>Verification</th></tr></thead>
+      <tbody>
+      <% commissionPayments.forEach(function(cp){ %>
+        <tr>
+          <td><strong><%= cp.bill_month %></strong></td>
+          <td class="muted"><%= String(cp.submitted_at).slice(0,16) %><br><%= cp.submitted_by_name %></td>
+          <td class="r"><%= cp.bills_count %></td>
+          <td class="r"><strong>₹ <%= fmt(cp.amount) %></strong></td>
+          <td><code><%= cp.upi_txn_id %></code><% if (cp.note) { %><br><span class="muted" style="font-size:12px"><%= cp.note %></span><% } %></td>
+          <td><% if (cp.has_screenshot) { %><a href="/commission-payments/<%= cp.id %>/screenshot" target="_blank" rel="noopener"><img class="proof-thumb" src="/commission-payments/<%= cp.id %>/screenshot" alt="Proof"></a><% } else { %><span class="muted">—</span><% } %></td>
+          <td><span class="tag <%= cp.status %>"><%= cp.status === 'VERIFIED' ? 'PAID' : cp.status %></span></td>
+          <td class="muted" style="font-size:12.5px">
+            <% if (cp.status === 'PENDING') { %>
+              Awaiting Admin verification
+            <% } else { %>
+              <%= cp.verified_by_name || 'Admin' %> · <%= cp.verified_at ? String(cp.verified_at).slice(0,16) : '' %>
+              <% if (cp.verify_note) { %><br><%= cp.verify_note %><% } %>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+<script>
+(function(){
+  if (window.bindImageDataInput) window.bindImageDataInput('comm_ss_file', 'comm_ss_data', 'comm_ss_name', 'comm_ss_prev', 1200, true);
+})();
+</script>

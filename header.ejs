@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= typeof title !== 'undefined' ? title + ' | ' : '' %><%= company %></title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<% if (user) {
+  const curView = typeof view !== 'undefined' ? String(view) : '';
+  const isBookingActive = active === 'booking' || ['today','to_load','loaded','cancelled'].includes(curView);
+  const isDeliveryActive = active === 'delivery' || ['incoming','stock','delivered_today','hub_transfers'].includes(curView) || active === 'verify_delivery';
+  const isOpsActive = ['accounts','pay_ho','pay_hub','reports','contacts','vehicles'].includes(active);
+  const canUseAdmin = Boolean(user.is_admin);
+  const canUseHub = Boolean(user.is_admin || user.is_hub || user.is_main_branch);
+%>
+<header class="top">
+  <button type="button" class="menu-btn" id="menuToggle" aria-label="Toggle navigation menu" aria-expanded="false">Menu</button>
+  <a class="logo" href="<%= user.is_admin ? '/admin' : '/' %>">
+    <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
+    <span class="nm"><%= company %><small><%= user.is_admin ? 'Admin Control' : (canUseHub ? 'Pondicherry HUB · Logistics' : 'Parcel Billing') %></small></span>
+  </a>
+  <form action="/parcels" method="get" autocomplete="off"><input type="text" name="q" placeholder="Search LR no, name or mobile" aria-label="Search parcels"></form>
+  <a class="btn amber" href="/booking">Bookings</a>
+  <span class="who">
+    <span class="av"><%= user.name.charAt(0).toUpperCase() %></span>
+    <span>
+      <strong><%= user.branch_name %></strong>
+      <% if (user.is_admin) { %><span class="role-pill adm">Admin</span><% } else if (canUseHub) { %><span class="role-pill hub">Main HUB</span><% } else { %><span class="role-pill br">Branch</span><% } %>
+      <br><%= user.name %> · <a href="/logout">Log out</a>
+    </span>
+  </span>
+</header>
+<div class="app-shell">
+  <aside class="sidebar" id="sideNav" aria-label="Main navigation">
+    <nav class="menu">
+      <div class="nav-grp">Overview</div>
+      <% if (!user.is_admin) { %>
+        <a href="/" class="<%= active==='dashboard'?'on':'' %>">Dashboard</a>
+      <% } %>
+      <% if (canUseAdmin) { %>
+        <a href="/admin" class="adm-link <%= active==='admin'?'on':'' %>">Admin Dashboard</a>
+      <% } %>
+      <% if (canUseHub) { %>
+        <a href="/hub" class="hub-link <%= active==='hub'?'on':'' %>">HUB Control</a>
+      <% } %>
+      <a href="/trips" class="<%= active==='trips'?'on':'' %>">Trips</a>
+      <a href="/parcels?view=all" class="<%= (active==='parcels' && (!curView || curView==='all'))?'on':'' %>">All Parcels</a>
+
+      <details class="nav-dd" <%= isBookingActive ? 'open' : '' %>>
+        <summary class="<%= isBookingActive ? 'grp-on' : '' %>">Booking</summary>
+        <div class="nav-sub">
+          <a href="/booking" class="<%= curView==='today'?'on':'' %>">Bookings List (Today)</a>
+          <a href="/parcels?view=to_load" class="<%= curView==='to_load'?'on':'' %>">To Be Loaded</a>
+          <a href="/parcels?view=loaded" class="<%= curView==='loaded'?'on':'' %>">Loaded, Not Received</a>
+          <a href="/parcels?view=cancelled" class="<%= curView==='cancelled'?'on':'' %>">Cancelled Parcels</a>
+          <a href="/booking/new" class="<%= (active==='booking' && !curView)?'on':'' %>">New Booking</a>
+        </div>
+      </details>
+
+      <details class="nav-dd" <%= isDeliveryActive ? 'open' : '' %>>
+        <summary class="<%= isDeliveryActive ? 'grp-on' : '' %>">Delivery</summary>
+        <div class="nav-sub">
+          <a href="/delivery/receive" class="<%= curView==='incoming'?'on':'' %>">Receive Parcels</a>
+          <a href="/delivery/deliver" class="<%= curView==='stock'?'on':'' %>">Deliver Parcels</a>
+          <a href="/delivery/done" class="<%= curView==='delivered_today'?'on':'' %>">Today's Delivery</a>
+          <a href="/delivery/hub-transfers" class="<%= curView==='hub_transfers'?'on':'' %>">Transferred to HUB</a>
+          <% if (canUseHub) { %><a href="/delivery/verify" class="<%= active==='verify_delivery'?'on':'' %>">Verify Deliveries</a><% } %>
+        </div>
+      </details>
+
+      <details class="nav-dd" <%= isOpsActive ? 'open' : '' %>>
+        <summary class="<%= isOpsActive ? 'grp-on' : '' %>">Operations &amp; Accounts</summary>
+        <div class="nav-sub">
+          <a href="/ledger" class="<%= active==='accounts'?'on':'' %>">Daily Ledger</a>
+          <% if (canUseHub && !user.is_admin) { %>
+            <a href="/pay-head-office" class="<%= active==='pay_ho'?'on':'' %>">Pay to Admin</a>
+          <% } %>
+          <% if (!user.is_admin && !canUseHub) { %>
+            <a href="/pay-to-hub" class="<%= active==='pay_hub'?'on':'' %>">Pay to Hub</a>
+          <% } else if (!user.is_admin) { %>
+            <a href="/pay-to-hub" class="<%= active==='pay_hub'?'on':'' %>">Verify Branch Payments</a>
+          <% } %>
+          <a href="/reports" class="<%= active==='reports'?'on':'' %>">Monthly Report</a>
+          <a href="/contacts" class="<%= active==='contacts'?'on':'' %>">Contacts</a>
+          <a href="/vehicles" class="<%= active==='vehicles'?'on':'' %>">Vehicles</a>
+        </div>
+      </details>
+    </nav>
+  </aside>
+  <main>
+<script>
+(function(){
+  var b = document.getElementById('menuToggle'), s = document.getElementById('sideNav');
+  if (b && s) b.addEventListener('click', function(){
+    var open = s.classList.toggle('open');
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  document.querySelectorAll('.nav-dd > summary').forEach(function(sm){
+    sm.addEventListener('click', function(){
+      var parent = sm.parentElement;
+      if (!parent.open) {
+        document.querySelectorAll('.nav-dd[open]').forEach(function(d){ if (d !== parent) d.open = false; });
+      }
+    });
+  });
+  window.bindImageDataInput = function(fileId, hiddenId, nameId, previewId, maxSide, isOptional){
+    var fi = document.getElementById(fileId);
+    var hi = document.getElementById(hiddenId);
+    var ni = nameId ? document.getElementById(nameId) : null;
+    var pi = previewId ? document.getElementById(previewId) : null;
+    if (!fi || !hi) return;
+    maxSide = maxSide || 1200;
+    fi.addEventListener('change', function(){
+      var file = fi.files && fi.files[0];
+      if (!file) { hi.value = ''; if (pi) pi.style.display = 'none'; return; }
+      if (ni) ni.value = file.name || '';
+      hi.dataset.busy = '1';
+      var reader = new FileReader();
+      reader.onload = function(){
+        var img = new Image();
+        img.onload = function(){
+          var w = img.width, h = img.height;
+          if (Math.max(w, h) > maxSide) {
+            var scale = maxSide / Math.max(w, h);
+            w = Math.round(w * scale);
+            h = Math.round(h * scale);
+          }
+          var cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          var out = file.type === 'image/png' ? cv.toDataURL('image/png') : cv.toDataURL('image/jpeg', 0.84);
+          if (out.length > 2800000) out = cv.toDataURL('image/jpeg', 0.72);
+          hi.value = out;
+          hi.dataset.busy = '';
+          if (pi) { pi.src = out; pi.style.display = 'block'; }
+        };
+        img.onerror = function(){
+          hi.value = typeof reader.result === 'string' ? reader.result : '';
+          hi.dataset.busy = '';
+          if (pi && hi.value) { pi.src = hi.value; pi.style.display = 'block'; }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    if (fi.form) {
+      fi.form.addEventListener('submit', function(ev){
+        if (hi.dataset.busy === '1') {
+          ev.preventDefault();
+          alert('Processing screenshot, please click Submit again in a moment.');
+          return;
+        }
+        if (!isOptional && fi.required && !hi.value) {
+          ev.preventDefault();
+          alert('Please select a payment screenshot image first.');
+        }
+      });
+    }
+  };
+})();
+</script>
+<% } else { %>
+<main>
+<% } %>

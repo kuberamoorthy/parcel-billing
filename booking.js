@@ -1,0 +1,98 @@
+// Live bill calculation. The server recalculates everything again when saving.
+(function () {
+  var form = document.getElementById('bk');
+  var GST = parseFloat(form.dataset.gst) || 0;
+  var RISK = parseFloat(form.dataset.risk) || 0;
+  var body = document.querySelector('#items tbody');
+  var ddRow = document.getElementById('dd_row');
+  var ddInput = document.getElementById('door_delivery_in');
+  var ddHint = document.getElementById('dd_hint');
+  var idx = 0;
+  var n = function (v) { v = parseFloat(v); return isNaN(v) || v < 0 ? 0 : v; };
+  var r2 = function (x) { return Math.round(x * 100) / 100; };
+  var f = function (x) { return (Math.round(x * 100) / 100).toFixed(2); };
+
+  function addRow() {
+    var i = idx++;
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td><select name="items[' + i + '][price_based]"><option>Quantity</option><option>Weight</option></select></td>' +
+      '<td><input type="text" name="items[' + i + '][article]" placeholder="Article"></td>' +
+      '<td><input type="text" name="items[' + i + '][description]" placeholder="Description"></td>' +
+      '<td><input type="number" step="0.01" min="0" name="items[' + i + '][item_value]" placeholder="0.00"></td>' +
+      '<td><input type="number" step="0.01" min="0" name="items[' + i + '][weight]" placeholder="0.00"></td>' +
+      '<td><input type="number" min="1" value="1" name="items[' + i + '][qty]"></td>' +
+      '<td><input type="number" step="0.01" min="0" name="items[' + i + '][unit_price]" placeholder="0.00"></td>' +
+      '<td class="r fr">0.00</td>' +
+      '<td class="col-rm"><button type="button" class="line small rm" aria-label="Remove item">Remove</button></td>';
+    body.appendChild(tr);
+  }
+
+  function syncDeliveryMode() {
+    var dm = form.querySelector('[name=delivery_mode]:checked');
+    var isDoor = dm && dm.value === 'DOOR';
+    if (!ddInput || !ddRow) return;
+    if (isDoor) {
+      ddInput.disabled = false;
+      ddInput.placeholder = '0.00';
+      ddRow.classList.remove('is-disabled');
+      if (ddHint) ddHint.textContent = 'Door Delivery active';
+    } else {
+      ddInput.value = '';
+      ddInput.disabled = true;
+      ddInput.placeholder = 'Godown';
+      ddRow.classList.add('is-disabled');
+      if (ddHint) ddHint.textContent = 'Godown Delivery (₹ 0.00)';
+    }
+  }
+
+  function calc() {
+    syncDeliveryMode();
+    var freight = 0, value = 0;
+    body.querySelectorAll('tr').forEach(function (tr) {
+      var g = function (k) { return tr.querySelector('[name$="[' + k + ']"]').value; };
+      var base = g('price_based') === 'Weight' ? n(g('weight')) : Math.max(1, parseInt(g('qty'), 10) || 1);
+      var amt = r2(base * n(g('unit_price')));
+      tr.querySelector('.fr').textContent = f(amt);
+      freight += amt; value += n(g('item_value'));
+    });
+    var risk = document.getElementById('risk').checked ? r2(value * RISK / 100) : 0;
+    var sum = freight + risk;
+    form.querySelectorAll('.chg').forEach(function (e) { if (!e.disabled) sum += n(e.value); });
+    sum = r2(sum);
+    var gst = r2(sum * GST / 100), net = Math.round(sum + gst);
+    var pt = form.querySelector('[name=payment_type]:checked');
+    var free = pt && pt.value === 'FREE';
+    document.getElementById('t_freight').textContent = f(free ? 0 : freight);
+    document.getElementById('t_risk').textContent = f(free ? 0 : risk);
+    document.getElementById('t_sub').textContent = f(free ? 0 : sum);
+    document.getElementById('t_gst').textContent = f(free ? 0 : gst);
+    document.getElementById('t_round').textContent = f(free ? 0 : net - (sum + gst));
+    document.getElementById('t_net').textContent = f(free ? 0 : net);
+    var items = body.querySelectorAll('tr').length, kg = 0;
+    body.querySelectorAll('tr').forEach(function (tr) { kg += n(tr.querySelector('[name$="[weight]"]').value); });
+    var lbl = { PAID: 'Paid', TO_PAY: 'To Pay', CREDIT: 'Credit', FREE: 'Free' };
+    var dm = form.querySelector('[name=delivery_mode]:checked');
+    var dmLbl = dm && dm.value === 'DOOR' ? 'Door Delivery' : 'Godown';
+    document.getElementById('pt_lbl').textContent = (pt ? lbl[pt.value] + ' · ' : '') + dmLbl;
+    document.getElementById('b_info').textContent = items + ' item' + (items > 1 ? 's' : '') + ' · ' + f(kg) + ' kg';
+  }
+
+  document.getElementById('add').addEventListener('click', function () { addRow(); calc(); });
+  body.addEventListener('click', function (e) {
+    if (e.target.classList.contains('rm') && body.children.length > 1) { e.target.closest('tr').remove(); calc(); }
+  });
+  form.querySelectorAll('.cpick').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      var opt = sel.options[sel.selectedIndex];
+      if (!opt || !opt.value) return;
+      var p = sel.dataset.prefix;
+      document.getElementById(p + 'n').value = opt.dataset.name || '';
+      document.getElementById(p + 'm').value = opt.dataset.mobile || '';
+      document.getElementById(p + 'g').value = opt.dataset.gstin || '';
+    });
+  });
+  form.addEventListener('input', calc);
+  form.addEventListener('change', calc);
+  addRow(); calc();
+})();

@@ -1,0 +1,135 @@
+<%- include('header', {title:title}) %>
+<%
+  const stLabel = function(p){
+    if (p.status === 'DELIVERED') {
+      if (Number(p.delivery_verified) === 1) return 'Full Delivery';
+      if (p.delivery_phone) return 'Delivered · awaiting hub check';
+      return 'Delivered';
+    }
+    return p.status.replace('_',' ');
+  };
+  const canAct = function(p){ return p.to_branch_id === user.branch_id || hubScope; };
+%>
+<div class="row" style="justify-content:space-between;margin-bottom:14px">
+  <h1 style="margin:0"><%= title %> <span class="count-pill"><%= listSummary.count %> <%= listSummary.count === 1 ? 'record' : 'records' %></span></h1>
+  <div class="row">
+    <% if (hubScope && branches.length) { %>
+    <form method="get" action="<%= basePath %>" class="row">
+      <% if (needsViewParam) { %><input type="hidden" name="view" value="<%= view %>"><% } %>
+      <% if (q) { %><input type="hidden" name="q" value="<%= q %>"><% } %>
+      <label for="pl_br" style="margin:0">Branch</label>
+      <select id="pl_br" name="branch" style="width:auto" onchange="this.form.submit()">
+        <% if (user.is_admin) { %><option value="">All Branches (Network)</option><% } %>
+        <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= String(filterBranch)===String(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+      </select>
+    </form>
+    <% } %>
+    <% if (section !== 'delivery') { %>
+      <a class="btn amber" href="/booking/new" title="Create new parcel booking">+ New Booking</a>
+    <% } else { %>
+      <a class="btn line" href="/booking">Go to Bookings List</a>
+    <% } %>
+  </div>
+</div>
+
+<form method="get" action="<%= basePath %>" class="row" style="margin-bottom:14px;gap:8px;flex-wrap:nowrap" role="search">
+  <% if (needsViewParam) { %><input type="hidden" name="view" value="<%= view %>"><% } %>
+  <% if (hubScope && filterBranch) { %><input type="hidden" name="branch" value="<%= filterBranch %>"><% } %>
+  <input type="text" name="q" value="<%= q %>" placeholder="Search by LR / bill no, name or mobile" aria-label="Search bills" style="flex:1;min-width:0">
+  <button class="teal" type="submit">Search</button>
+  <% if (q) { %><a class="btn line" href="<%= basePath %><%= needsViewParam ? '?view=' + view : '' %>">Clear</a><% } %>
+</form>
+
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<div class="list-summary-bar <%= section==='delivery' ? 'dl' : '' %>">
+  <div><small><%= section==='delivery' ? 'Deliveries Count' : 'Bookings Count' %></small><b><%= listSummary.count %></b></div>
+  <div><small>Total Freight</small><b>₹ <%= fmt(listSummary.freight) %></b></div>
+  <div><small>Paid Total</small><b>₹ <%= fmt(listSummary.paidAmt) %></b></div>
+  <div><small>To Pay Total</small><b>₹ <%= fmt(listSummary.topayAmt) %></b></div>
+  <div><small>Net Total Amount</small><b>₹ <%= fmt(listSummary.amount) %></b></div>
+</div>
+
+<% if (section === 'booking') { const T = [['today',"Today's Booking"],['to_load','To Be Loaded'],['loaded','Loaded, Not Received'],['cancelled','Cancelled Parcels']]; %>
+<div class="tabs"><% T.forEach(function(t){ %><a class="<%= view===t[0]?'on':'' %>" href="/booking?view=<%= t[0] %><%= hubScope && filterBranch ? '&branch=' + filterBranch : '' %>"><%= t[1] %></a><% }) %></div>
+<% } else if (section === 'delivery') { const T = [['incoming','Receive Parcels','/delivery/receive'],['stock','Deliver Parcels','/delivery/deliver'],['delivered_today',"Today's Delivery",'/delivery/done'],['hub_transfers','Transferred to HUB','/delivery/hub-transfers']]; %>
+<div class="tabs dl"><% T.forEach(function(t){ %><a class="<%= view===t[0]?'on':'' %>" href="<%= t[2] %><%= hubScope && filterBranch ? '?branch=' + filterBranch : '' %>"><%= t[1] %></a><% }) %></div>
+<% } %>
+
+<div class="panel" style="overflow-x:auto">
+<% if (!rows.length) { %><p class="muted"><%= q ? 'No bill matches your search.' : 'No parcels here yet.' %></p><% } else { %>
+<table>
+  <thead><tr><th>LR no</th><th>Date</th><th>Route</th><th>Sender</th><th>Receiver</th><th>Payment</th><th class="r">Amount</th><th>Status</th><th>Actions</th></tr></thead>
+  <tbody>
+  <% rows.forEach(function(p){ %>
+    <tr>
+      <td><a href="/parcel/<%= p.id %>"><strong><%= p.lr_no %></strong></a></td>
+      <td class="muted"><%= p.booking_date.slice(0,16) %></td>
+      <td><%= p.from_name %> → <%= p.to_name %><br><span class="muted" style="font-size:11.5px"><%= (p.delivery_mode === 'DOOR' || (!p.delivery_mode && Number(p.door_delivery) > 0)) ? 'Door Delivery' : 'Godown Delivery' %></span></td>
+      <td><%= p.sender_name %><br><span class="muted"><%= p.sender_mobile %></span></td>
+      <td><%= p.receiver_name %><br><span class="muted"><%= p.receiver_mobile %></span></td>
+      <td><span class="tag <%= p.payment_type %>"><%= p.payment_type.replace('_',' ') %></span></td>
+      <td class="r"><strong>₹ <%= fmt(p.net_amount) %></strong></td>
+      <td>
+        <span class="tag <%= p.status %>"><%= stLabel(p) %></span>
+        <% if (p.receive_vehicle_no) { %><br><span class="muted" style="font-size:11.5px">Received in <%= p.receive_vehicle_no %></span><% } %>
+        <% if (p.hub_transfer_reason) { %><br><span class="muted" style="font-size:11.5px"><%= p.hub_transfer_reason %></span><% } %>
+        <% if (p.cancel_reason) { %><br><span class="muted" style="font-size:11.5px"><%= p.cancel_reason %></span><% } %>
+      </td>
+      <td>
+        <div class="row" style="gap:6px;align-items:flex-start">
+          <% if ((p.from_branch_id === user.branch_id || hubScope) && p.status === 'BOOKED') { %>
+            <form method="post" action="/parcel/<%= p.id %>/load"><button class="small line">Mark loaded</button></form>
+          <% } %>
+          <% if (canAct(p) && (p.status === 'BOOKED' || p.status === 'IN_TRANSIT' || p.status === 'HUB_TRANSFER')) { %>
+            <details class="act">
+              <summary class="btn small teal">Receive</summary>
+              <form method="post" action="/parcel/<%= p.id %>/receive" class="act-form">
+                <label>Vehicle number *</label>
+                <input type="text" name="vehicle_no" maxlength="20" placeholder="TN 68 AB 1234" required>
+                <label>Date and time *</label>
+                <input type="datetime-local" name="received_at" data-now="datetime" required>
+                <label class="chk"><input type="checkbox" name="confirm_checked" value="1" required> Material checked and received</label>
+                <button class="small teal">Receive parcel</button>
+              </form>
+            </details>
+          <% } %>
+          <% if ((p.to_branch_id === user.branch_id && p.status === 'RECEIVED') || (hubScope && p.status !== 'DELIVERED' && p.status !== 'CANCELLED')) { %>
+            <details class="act">
+              <summary class="btn small">Deliver<%= p.payment_type==='TO_PAY' ? ' ₹'+fmt(p.net_amount) : '' %></summary>
+              <form method="post" action="/parcel/<%= p.id %>/deliver" class="act-form">
+                <label>Customer phone number *</label>
+                <input type="text" name="delivery_phone" inputmode="tel" maxlength="15" value="<%= p.receiver_mobile || '' %>" required>
+                <label>Delivery date *</label>
+                <input type="date" name="delivery_date" data-now="date" required>
+                <button class="small">Confirm delivery</button>
+              </form>
+            </details>
+          <% } %>
+          <% if (user.is_hub || user.is_admin) { if (p.status === 'DELIVERED' && p.delivery_phone && !Number(p.delivery_verified)) { %>
+            <form method="post" action="/parcel/<%= p.id %>/verify-delivery"><button class="small amber">Verify delivery</button></form>
+          <% } } %>
+          <% if (p.status !== 'DELIVERED' && p.status !== 'HUB_TRANSFER' && p.status !== 'CANCELLED' && !user.is_hub) { %>
+            <form method="post" action="/parcel/<%= p.id %>/transfer-hub" data-confirm="Transfer <%= p.lr_no %> to Pondicherry HUB for delivery management?" onsubmit="return confirm(this.dataset.confirm)">
+              <input type="hidden" name="reason" value="Undeliverable at branch — transferred to HUB">
+              <button class="small warn">Transfer to HUB</button>
+            </form>
+          <% } %>
+        </div>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+<% } %>
+</div>
+<script>
+(function(){
+  var d = new Date(), p = function(n){ return String(n).padStart(2,'0'); };
+  var date = d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate());
+  var dt = date + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
+  document.querySelectorAll('[data-now]').forEach(function(i){ i.value = i.dataset.now === 'date' ? date : dt; });
+})();
+</script>
+<%- include('footer') %>

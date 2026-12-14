@@ -1,0 +1,552 @@
+<%- include('header', {title:'Admin Dashboard'}) %>
+<div class="hero admin-hero">
+  <div style="position:relative;z-index:1">
+    <div class="sub">System Admin · Complete Control</div>
+    <h1>Admin Dashboard</h1>
+    <div class="chips">
+      <div class="chip"><small>Bills on <%= date %></small><b><%= dailySummary.bills || 0 %> · ₹ <%= fmt(dailySummary.billed) %></b></div>
+      <div class="chip"><small>Bills in <%= month %></small><b><%= monthlySummary.bills || 0 %> · ₹ <%= fmt(monthlySummary.billed) %></b></div>
+      <div class="chip"><small>₹<%= billFee %> Comm (<%= month %>)</small><b>₹ <%= fmt(commissionTotals.month_payable) %></b></div>
+      <div class="chip"><small>Registered Companies</small><b><%= companyStats.total %> (<%= companyStats.active %> Active)</b></div>
+      <div class="chip"><small>Total Trips</small><b><%= tripStats.total_trips || 0 %> (<%= tripStats.dispatched || 0 %> Active)</b></div>
+      <div class="chip"><small>All-Time Parcels</small><b><%= overallSummary.total_parcels || 0 %></b></div>
+    </div>
+  </div>
+  <div class="acts">
+    <a class="btn amber" href="/booking">Bookings</a>
+    <a class="btn line" href="/trips">Trips</a>
+    <a class="btn line" href="/hub">HUB Control</a>
+    <a class="btn line" href="/vehicles">Vehicles</a>
+    <a class="btn line" href="/contacts">Contacts</a>
+  </div>
+</div>
+
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<div class="panel">
+  <form method="get" action="/admin" class="row" autocomplete="off">
+    <div><label for="ad_d" style="margin:0 0 2px">Daily Date</label><input id="ad_d" type="date" name="date" value="<%= date %>" style="width:auto"></div>
+    <div><label for="ad_m" style="margin:0 0 2px">Monthly Period</label><input id="ad_m" type="month" name="month" value="<%= month %>" style="width:auto"></div>
+    <div><label for="ad_b" style="margin:0 0 2px">Activity Branch</label>
+      <select id="ad_b" name="branch" style="width:auto">
+        <option value="">All Branches</option>
+        <% branchReports.forEach(function(b){ %><option value="<%= b.id %>" <%= String(filters.branch)===String(b.id)?'selected':'' %>><%= b.name %></option><% }) %>
+      </select>
+    </div>
+    <div><label for="ad_u" style="margin:0 0 2px">Activity User</label>
+      <select id="ad_u" name="user" style="width:auto">
+        <option value="">All Users</option>
+        <% users.forEach(function(u){ %><option value="<%= u.id %>" <%= String(filters.user)===String(u.id)?'selected':'' %>><%= u.full_name %> (<%= u.username %>)</option><% }) %>
+      </select>
+    </div>
+    <div><label for="ad_a" style="margin:0 0 2px">Activity Type</label>
+      <select id="ad_a" name="action" style="width:auto">
+        <option value="">All Actions</option>
+        <% actionTypes.forEach(function(act){ %><option value="<%= act %>" <%= filters.action===act?'selected':'' %>><%= act %></option><% }) %>
+      </select>
+    </div>
+    <div style="align-self:flex-end"><button class="indigo">Apply Filters</button> <a class="btn line" href="/admin">Reset</a></div>
+  </form>
+</div>
+
+<div class="sec-title">Consolidated Hub Commission Calculation (₹ <%= billFee %> / Bill) &amp; Admin Payment Reports</div>
+<div class="panel" style="overflow-x:auto">
+  <h2>
+    <span>Hub Consolidated Billing Summary (<%= month %> &amp; All-Time)</span>
+    <span class="formula-pill">Branches + Hub → Consolidated Billing → Hub → Admin (Total Bills × ₹ <%= billFee %> = Payable)</span>
+  </h2>
+  <div class="list-summary-bar">
+    <div><small>Consolidated Bills (All Time)</small><b><%= commissionTotals.total_bills %></b></div>
+    <div><small>Total Billed Value</small><b>₹ <%= fmt(commissionTotals.total_billed) %></b></div>
+    <div><small>Total Admin Commission (<%= commissionTotals.total_bills %> × ₹<%= billFee %>)</small><b>₹ <%= fmt(commissionTotals.total_payable) %></b></div>
+    <div><small>Verified Paid (All Time)</small><b>₹ <%= fmt(commissionTotals.total_paid) %></b></div>
+    <div><small>Total Outstanding Balance</small><b class="<%= commissionTotals.total_outstanding > 0 ? 'neg' : '' %>">₹ <%= fmt(commissionTotals.total_outstanding) %></b></div>
+    <div><small><%= month %> Monthly Payable</small><b>₹ <%= fmt(commissionTotals.month_payable) %></b></div>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Responsible Hub (Branches Included)</th>
+        <th class="r">Consolidated Bills (<%= month %>)</th>
+        <th class="r">Total Billed (<%= month %>)</th>
+        <th class="r">Monthly Payable (× ₹<%= billFee %>)</th>
+        <th class="r">Monthly Paid</th>
+        <th>Status (<%= month %>)</th>
+        <th class="r">All-Time Bills</th>
+        <th class="r">All-Time Billed</th>
+        <th class="r">Total Outstanding</th>
+        <th>Admin Control</th>
+      </tr>
+    </thead>
+    <tbody>
+    <% branchCommissions.forEach(function(bc){ const canUpdateSelf = isSystemAdmin || Number(bc.id) !== Number(user.branch_id); %>
+      <tr>
+        <td>
+          <strong><%= bc.name %></strong> <span class="muted">(<%= bc.code %>)</span>
+          <span class="role-pill hub">Main Branch</span>
+          <% if (bc.associated_branches && bc.associated_branches.length) { %>
+            <br><span class="muted" style="font-size:11.5px">Includes: <%= bc.associated_branches.map(function(x){ return x.name; }).join(', ') %></span>
+          <% } %>
+        </td>
+        <td class="r">
+          <strong><%= bc.month_bills %></strong>
+          <br><span class="muted" style="font-size:11px">Hub <%= bc.hub_month_bills %> + Branches <%= bc.branches_month_bills %></span>
+        </td>
+        <td class="r">₹ <%= fmt(bc.month_billed) %></td>
+        <td class="r"><strong>₹ <%= fmt(bc.month_payable) %></strong></td>
+        <td class="r">₹ <%= fmt(bc.month_paid) %></td>
+        <td>
+          <span class="tag <%= bc.month_status %>"><%= bc.month_status === 'PAID' ? 'Paid' : 'Unpaid' %></span>
+          <% if (bc.month_pending > 0) { %><br><span class="muted" style="font-size:11px">₹ <%= fmt(bc.month_pending) %> pending</span><% } %>
+        </td>
+        <td class="r">
+          <strong><%= bc.total_bills %></strong>
+          <br><span class="muted" style="font-size:11px">Hub <%= bc.hub_total_bills %> + Branches <%= bc.branches_total_bills %></span>
+        </td>
+        <td class="r">₹ <%= fmt(bc.total_billed) %></td>
+        <td class="r <%= bc.total_outstanding > 0 ? 'neg' : '' %>"><strong>₹ <%= fmt(bc.total_outstanding) %></strong></td>
+        <td>
+          <% if (bc.month_outstanding <= 0) { %>
+            <span class="muted">Settled</span>
+          <% } else if (canUpdateSelf) { %>
+            <form method="post" action="/admin/commission-payments/mark-paid" class="row" style="gap:4px;flex-wrap:nowrap">
+              <input type="hidden" name="branch_id" value="<%= bc.id %>">
+              <input type="hidden" name="bill_month" value="<%= month %>">
+              <input type="hidden" name="amount" value="<%= bc.month_outstanding.toFixed(2) %>">
+              <input type="hidden" name="note" value="Admin verified consolidated settlement for <%= month %>">
+              <button class="small teal">Mark Paid</button>
+            </form>
+          <% } else { %>
+            <span class="muted" style="font-size:12px">Awaiting System Admin</span>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+
+  <div style="margin-top:16px">
+    <h3 style="margin:0 0 8px;font-size:14px;color:var(--slate-navy)">Hub &amp; Associated Branches Billing Breakdown (Branches Owe ₹ 0 Direct to Admin)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Hub Group</th><th>Location Name</th><th>Role</th><th class="r">Bills (<%= month %>)</th><th class="r">Billed Amt (<%= month %>)</th><th class="r">All-Time Bills</th><th class="r">All-Time Billed Amt</th><th>Billing Obligation to Admin</th>
+        </tr>
+      </thead>
+      <tbody>
+      <% branchCommissions.forEach(function(bc){ (bc.branch_breakdown || []).forEach(function(bb){ %>
+        <tr>
+          <td><strong><%= bc.name %></strong> (<%= bc.code %>)</td>
+          <td><strong><%= bb.name %></strong> <span class="muted">(<%= bb.code %>)</span></td>
+          <td><% if (bb.is_hub) { %><span class="role-pill hub">HUB</span><% } else { %><span class="role-pill br">Branch</span><% } %></td>
+          <td class="r"><%= bb.month_bills %></td>
+          <td class="r">₹ <%= fmt(bb.month_billed) %></td>
+          <td class="r"><strong><%= bb.total_bills %></strong></td>
+          <td class="r"><strong>₹ <%= fmt(bb.total_billed) %></strong></td>
+          <td class="muted" style="font-size:12px"><%= bb.is_hub ? 'Pays Consolidated Hub Total to Admin' : ('Consolidated under ' + bc.name + ' (₹ 0.00 direct)') %></td>
+        </tr>
+      <% }); }); %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid g2">
+  <div class="panel" id="commission-payments" style="overflow-x:auto">
+    <h2>
+      <span>Commission Payment Verification Queue</span>
+      <span class="tag <%= pendingCommissionCount > 0 ? 'BOOKED' : 'DELIVERED' %>">Pending: <%= pendingCommissionCount %></span>
+    </h2>
+    <% if (!commissionPayments.length) { %>
+      <p class="muted" style="margin:0">No ₹<%= billFee %>/bill commission payments submitted yet.</p>
+    <% } else { %>
+    <table>
+      <thead><tr><th>Hub / Branch</th><th>Month</th><th class="r">Amount</th><th>Txn Ref</th><th>Proof</th><th>Status</th><th>Admin Verification</th></tr></thead>
+      <tbody>
+      <% commissionPayments.forEach(function(cp){ const canVerifyRow = isSystemAdmin || Number(cp.branch_id) !== Number(user.branch_id); %>
+        <tr>
+          <td><strong><%= cp.branch_name %></strong> (<%= cp.branch_code %>)<br><span class="muted" style="font-size:11.5px"><%= String(cp.submitted_at).slice(0,16) %></span></td>
+          <td><strong><%= cp.bill_month %></strong><br><span class="muted" style="font-size:11.5px"><%= cp.bills_count %> bills</span></td>
+          <td class="r"><strong>₹ <%= fmt(cp.amount) %></strong></td>
+          <td><code><%= cp.upi_txn_id %></code><br><span class="muted" style="font-size:11.5px"><%= cp.payment_mode %></span></td>
+          <td><% if (cp.has_screenshot) { %><a href="/commission-payments/<%= cp.id %>/screenshot" target="_blank" rel="noopener"><img class="proof-thumb" src="/commission-payments/<%= cp.id %>/screenshot" alt="Proof"></a><% } else { %><span class="muted">—</span><% } %></td>
+          <td><span class="tag <%= cp.status %>"><%= cp.status === 'VERIFIED' ? 'Paid' : cp.status %></span></td>
+          <td>
+            <% if (cp.status === 'PENDING') { %>
+              <% if (canVerifyRow) { %>
+                <div class="row" style="gap:4px;flex-wrap:nowrap">
+                  <form method="post" action="/commission-payments/<%= cp.id %>/verify" class="row" style="gap:4px;flex-wrap:nowrap">
+                    <input type="text" name="verify_note" placeholder="Verify note" style="width:92px;padding:4px 7px;font-size:12px">
+                    <button class="small teal">Verify &amp; Paid</button>
+                  </form>
+                  <form method="post" action="/commission-payments/<%= cp.id %>/reject"><button class="small danger">Reject</button></form>
+                </div>
+              <% } else { %>
+                <span class="muted" style="font-size:12px">System Admin must verify Main Branch</span>
+              <% } %>
+            <% } else { %>
+              <span class="muted" style="font-size:12px"><%= cp.verified_by_name || 'Admin' %> · <%= cp.verified_at ? String(cp.verified_at).slice(0,16) : '' %></span>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+
+  <div class="panel" style="overflow-x:auto">
+    <h2><span>Monthly Billing &amp; Commission History</span></h2>
+    <% if (!monthlyBillingHistory.length) { %>
+      <p class="muted" style="margin:0">No monthly billing history recorded yet.</p>
+    <% } else { %>
+    <table>
+      <thead><tr><th>Month</th><th class="r">Total Bills</th><th class="r">Rate / Bill</th><th class="r">Total Payable</th><th class="r">Verified Paid</th><th class="r">Balance Due</th><th>Status</th></tr></thead>
+      <tbody>
+      <% monthlyBillingHistory.forEach(function(mh){ %>
+        <tr>
+          <td><strong><%= mh.mon %></strong></td>
+          <td class="r"><%= mh.bills %></td>
+          <td class="r">₹ <%= fmt(mh.fee_rate) %></td>
+          <td class="r"><strong>₹ <%= fmt(mh.payable) %></strong></td>
+          <td class="r">₹ <%= fmt(mh.paid_amt) %></td>
+          <td class="r <%= mh.outstanding > 0 ? 'neg' : '' %>"><strong>₹ <%= fmt(mh.outstanding) %></strong></td>
+          <td><span class="tag <%= mh.status %>"><%= mh.status === 'PAID' ? 'Paid' : 'Unpaid' %></span></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+
+<div class="sec-title dl">Registered Company Management Dashboard</div>
+<div class="panel" id="company-management">
+  <h2>
+    <span>Company Directory, Active/Inactive Status &amp; Hub-wise Breakdown</span>
+    <span class="count-pill"><%= companyStats.total %> Registered Companies</span>
+  </h2>
+  <div class="list-summary-bar dl">
+    <div><small>Total Registered Companies</small><b><%= companyStats.total %></b></div>
+    <div><small>Active Companies</small><b><%= companyStats.active %></b></div>
+    <div><small>Inactive Companies</small><b class="<%= companyStats.inactive > 0 ? 'neg' : '' %>"><%= companyStats.inactive %></b></div>
+    <div><small>Hubs / Branches Tracked</small><b><%= companyHubStats.length %></b></div>
+  </div>
+
+  <div class="grid g2" style="margin-bottom:16px">
+    <div style="overflow-x:auto;border:1px solid var(--soft-gray);border-radius:12px;padding:14px">
+      <h3 style="margin:0 0 8px;font-size:14.5px;color:var(--slate-navy)">Hub-wise Company Information</h3>
+      <table>
+        <thead><tr><th>Hub / Branch</th><th class="r">Total Companies</th><th class="r">Active</th><th class="r">Inactive</th></tr></thead>
+        <tbody>
+        <% companyHubStats.forEach(function(ch){ %>
+          <tr>
+            <td><strong><%= ch.name %></strong> <span class="muted">(<%= ch.code %>)</span><% if (ch.is_hub) { %><span class="role-pill hub">Main Branch</span><% } %></td>
+            <td class="r"><strong><%= ch.total_companies %></strong></td>
+            <td class="r"><span class="tag ACTIVE"><%= ch.active_companies %></span></td>
+            <td class="r"><span class="tag <%= ch.inactive_companies > 0 ? 'INACTIVE' : '' %>"><%= ch.inactive_companies %></span></td>
+          </tr>
+        <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <% if (!companies.length) { %>
+    <p class="muted" style="margin:0">No companies registered yet.</p>
+  <% } else { %>
+  <div style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Company Name</th><th>Hub / Branch</th><th>GSTIN</th><th>Contact Person</th><th>Phone / Email</th><th>Address</th><th>Status</th><th>Control</th></tr></thead>
+      <tbody>
+      <% companies.forEach(function(c){ %>
+        <tr>
+          <td><strong><%= c.company_name %></strong></td>
+          <td><%= c.branch_name ? c.branch_name + ' (' + c.branch_code + ')' : 'Central / All' %></td>
+          <td><%= c.gstin || '—' %></td>
+          <td><%= c.contact_person || '—' %></td>
+          <td><%= c.phone || '—' %><% if (c.email) { %><br><span class="muted" style="font-size:12px"><%= c.email %></span><% } %></td>
+          <td class="muted"><%= c.address || '—' %></td>
+          <td><span class="tag <%= c.is_active ? 'ACTIVE' : 'INACTIVE' %>"><%= c.is_active ? 'Active' : 'Inactive' %></span></td>
+          <td>
+            <div class="row" style="gap:6px;flex-wrap:nowrap">
+              <form method="post" action="/admin/companies/<%= c.id %>/toggle"><button class="small <%= c.is_active ? 'warn' : 'teal' %>"><%= c.is_active ? 'Set Inactive' : 'Set Active' %></button></form>
+              <form method="post" action="/admin/companies/<%= c.id %>/delete" data-confirm="Remove company <%= c.company_name %>?" onsubmit="return confirm(this.dataset.confirm)"><button class="small danger">Delete</button></form>
+            </div>
+          </td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+  </div>
+  <% } %>
+</div>
+
+<%- include('settings_box', { returnTo: '/admin', adminQrInfo }) %>
+<%- include('pay_verify', { paymentSubmissions, pendingPaymentCount }) %>
+
+<div class="grid g3">
+  <div class="panel"><h2><span>Daily Business (<%= date %>)</span></h2>
+    <div class="big"><%= dailySummary.bills || 0 %> <span style="font-size:15px;font-weight:600;color:var(--mute)">bills</span></div>
+    <p class="muted" style="margin:6px 0">Billed: <strong>₹ <%= fmt(dailySummary.billed) %></strong> · Freight: <strong>₹ <%= fmt(dailySummary.freight) %></strong></p>
+    <p class="muted" style="margin:0;font-size:13px">
+      Paid: <%= dailySummary.paid_cnt || 0 %> · To Pay: <%= dailySummary.topay_cnt || 0 %> · Credit: <%= dailySummary.credit_cnt || 0 %> · Free: <%= dailySummary.free_cnt || 0 %><br>
+      Company Account: <strong>₹ <%= fmt(companyDayTotal) %></strong> (Document ₹ <%= fmt(companyDay.DOCUMENT||0) %>)
+    </p>
+  </div>
+  <div class="panel"><h2><span>Monthly Business (<%= month %>)</span></h2>
+    <div class="big"><%= monthlySummary.bills || 0 %> <span style="font-size:15px;font-weight:600;color:var(--mute)">bills</span></div>
+    <p class="muted" style="margin:6px 0">Billed: <strong>₹ <%= fmt(monthlySummary.billed) %></strong> · Freight: <strong>₹ <%= fmt(monthlySummary.freight) %></strong></p>
+    <p class="muted" style="margin:0;font-size:13px">
+      Delivered in month: <strong><%= monthlySummary.delivered_cnt || 0 %></strong><br>
+      Company Account: <strong>₹ <%= fmt(companyMonthTotal) %></strong> (Document ₹ <%= fmt(companyMonth.DOCUMENT||0) %>)
+    </p>
+  </div>
+  <div class="panel"><h2><span>Trips &amp; Parcel Pipeline Overview</span></h2>
+    <div class="big"><%= tripStats.total_trips || 0 %> <span style="font-size:15px;font-weight:600;color:var(--mute)">total trips</span></div>
+    <p class="muted" style="margin:6px 0">
+      Active: <strong><%= tripStats.dispatched || 0 %></strong> · Arrived: <strong><%= tripStats.arrived || 0 %></strong> · Loaded Parcels: <strong><%= tripStats.loaded_parcels || 0 %></strong>
+    </p>
+    <p style="margin:0;font-size:12.5px;display:flex;gap:6px;flex-wrap:wrap">
+      <span class="tag BOOKED">Booked: <%= overallSummary.booked || 0 %></span>
+      <span class="tag IN_TRANSIT">Transit: <%= overallSummary.in_transit || 0 %></span>
+      <span class="tag RECEIVED">Received: <%= overallSummary.received || 0 %></span>
+      <span class="tag HUB_TRANSFER">HUB: <%= overallSummary.hub_transfer || 0 %></span>
+      <span class="tag DELIVERED">Delivered: <%= overallSummary.delivered || 0 %></span>
+      <span class="tag CANCELLED">Cancelled: <%= overallSummary.cancelled || 0 %></span>
+    </p>
+  </div>
+</div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Branch-wise Billing Reports (<%= date %> &amp; <%= month %>)</span></h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Branch</th><th class="r">Day Bills</th><th class="r">Day Billed</th>
+        <th class="r">Month Bills</th><th class="r">Month Billed</th><th class="r">Delivered (Mo)</th>
+        <th class="r">Paid Col. (Mo)</th><th class="r">To-Pay Col. (Mo)</th><th class="r">Earnings (Mo)</th><th class="r">Balance Payable</th><th>Reports</th>
+      </tr>
+    </thead>
+    <tbody>
+    <% branchReports.forEach(function(b){ %>
+      <tr>
+        <td><strong><%= b.name %></strong> <span class="muted">(<%= b.code %>)</span><% if (b.is_hub) { %><span class="role-pill hub">Main Branch</span><% } %></td>
+        <td class="r"><%= b.day_bills %></td>
+        <td class="r">₹ <%= fmt(b.day_billed) %></td>
+        <td class="r"><strong><%= b.month_bills %></strong></td>
+        <td class="r"><strong>₹ <%= fmt(b.month_billed) %></strong></td>
+        <td class="r"><%= b.month_delivered %></td>
+        <td class="r">₹ <%= fmt(b.month_paid_col) %></td>
+        <td class="r">₹ <%= fmt(b.month_topay_col) %></td>
+        <td class="r">₹ <%= fmt(b.month_earn) %></td>
+        <td class="r <%= b.closing_balance < 0 ? 'neg' : '' %>"><strong>₹ <%= fmt(b.closing_balance) %></strong></td>
+        <td><a class="btn line small" href="/ledger?branch=<%= b.id %>&date=<%= date %>">Ledger</a> <a class="btn line small" href="/reports?branch=<%= b.id %>&month=<%= month %>">Report</a></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<div class="grid g2">
+  <div class="panel" style="overflow-x:auto">
+    <h2><span>Daily Business Report (Last 14 Days)</span></h2>
+    <% const maxDayBilled = Math.max(1, ...dailyReport.map(r => Number(r.billed))); %>
+    <% if (!dailyReport.length) { %><p class="muted">No daily bills yet.</p><% } else { %>
+    <table>
+      <thead><tr><th>Date</th><th class="r">Bills</th><th class="r">Paid / ToPay</th><th class="r">Doc Chg</th><th class="r">Total Billed</th><th>Volume</th></tr></thead>
+      <tbody>
+      <% dailyReport.forEach(function(r){ %>
+        <tr>
+          <td><strong><%= r.day_date %></strong></td>
+          <td class="r"><%= r.bills %></td>
+          <td class="r"><%= r.paid_cnt %> / <%= r.topay_cnt %></td>
+          <td class="r">₹ <%= fmt(r.doc_charges) %></td>
+          <td class="r"><strong>₹ <%= fmt(r.billed) %></strong></td>
+          <td><div class="bar-track"><div class="bar-fill" data-w="<%= Math.round(Number(r.billed)/maxDayBilled*100) %>"></div></div></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+
+  <div class="panel" style="overflow-x:auto">
+    <h2><span>Monthly Business Report</span></h2>
+    <% const maxMonBilled = Math.max(1, ...monthlyReport.map(r => Number(r.billed))); %>
+    <% if (!monthlyReport.length) { %><p class="muted">No monthly bills yet.</p><% } else { %>
+    <table>
+      <thead><tr><th>Month</th><th class="r">Bills</th><th class="r">Delivered</th><th class="r">Doc Chg</th><th class="r">Total Billed</th><th>Volume</th></tr></thead>
+      <tbody>
+      <% monthlyReport.forEach(function(r){ %>
+        <tr>
+          <td><strong><%= r.mon %></strong></td>
+          <td class="r"><%= r.bills %></td>
+          <td class="r"><%= r.delivered_cnt %></td>
+          <td class="r">₹ <%= fmt(r.doc_charges) %></td>
+          <td class="r"><strong>₹ <%= fmt(r.billed) %></strong></td>
+          <td><div class="bar-track"><div class="bar-fill" data-w="<%= Math.round(Number(r.billed)/maxMonBilled*100) %>"></div></div></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <% } %>
+  </div>
+</div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Employee &amp; User Software Usage Tracking</span></h2>
+  <table>
+    <thead>
+      <tr>
+        <th>Employee / User</th><th>Role</th><th>Branch</th><th>Status</th>
+        <th class="r">Logins</th><th class="r">Booked</th><th class="r">Billed (₹)</th><th class="r">Delivered</th><th class="r">Trips</th><th class="r">HUB Transfers</th><th class="r">Total Actions</th><th>Last Active</th><th>Control</th>
+      </tr>
+    </thead>
+    <tbody>
+    <% users.forEach(function(u){ %>
+      <tr>
+        <td><strong><%= u.full_name %></strong><br><span class="muted"><%= u.username %></span></td>
+        <td><span class="tag"><%= u.role.toUpperCase() %></span></td>
+        <td><%= u.branch_name || 'Admin' %></td>
+        <td><span class="tag <%= u.is_active ? 'DELIVERED' : 'HUB_TRANSFER' %>"><%= u.is_active ? 'Active' : 'Disabled' %></span></td>
+        <td class="r"><%= u.login_cnt %></td>
+        <td class="r"><%= u.booked_cnt %></td>
+        <td class="r">₹ <%= fmt(u.booked_amt) %></td>
+        <td class="r"><%= u.delivered_cnt %></td>
+        <td class="r"><%= u.trips_cnt %></td>
+        <td class="r"><%= u.transfers_cnt %></td>
+        <td class="r"><strong><%= u.total_actions %></strong></td>
+        <td class="muted" style="font-size:12px"><%= u.last_action_at ? String(u.last_action_at).slice(0,16).replace('T',' ') : (u.last_login_at ? u.last_login_at.slice(0,16) : '—') %></td>
+        <td>
+          <div class="row" style="gap:6px">
+            <% if (u.id !== user.id) { %>
+            <form method="post" action="/admin/users/<%= u.id %>/toggle"><button class="small <%= u.is_active ? 'danger' : 'teal' %>"><%= u.is_active ? 'Disable' : 'Enable' %></button></form>
+            <% } %>
+            <form method="post" action="/admin/users/<%= u.id %>/password" class="row" style="gap:4px;flex-wrap:nowrap" autocomplete="off">
+              <input type="password" name="password" autocomplete="new-password" placeholder="New pass" minlength="4" style="width:92px;padding:4px 7px;font-size:12px" required>
+              <button class="small line">Set</button>
+            </form>
+          </div>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Branch Software Usage Breakdown</span></h2>
+  <table>
+    <thead><tr><th>Branch</th><th class="r">Bookings</th><th class="r">Deliveries</th><th class="r">Trips</th><th class="r">HUB Transfers</th><th class="r">Ledger Entries</th><th class="r">Vehicles/Contacts</th><th class="r">Total Actions</th></tr></thead>
+    <tbody>
+    <% branchUsage.forEach(function(bu){ %>
+      <tr>
+        <td><strong><%= bu.name %></strong> (<%= bu.code %>)<% if (bu.is_hub) { %><span class="role-pill hub">Main Branch</span><% } %></td>
+        <td class="r"><%= bu.bookings %></td>
+        <td class="r"><%= bu.deliveries %></td>
+        <td class="r"><%= bu.trips %></td>
+        <td class="r"><%= bu.transfers %></td>
+        <td class="r"><%= bu.ledger_entries %></td>
+        <td class="r"><%= bu.master_adds %></td>
+        <td class="r"><strong><%= bu.total_actions %></strong></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
+
+<div class="grid g2">
+  <div class="panel" style="overflow-x:auto">
+    <h2><span>Branch Commission &amp; Consolidated Hub Mapping</span></h2>
+    <table>
+      <thead><tr><th>Branch</th><th class="r">Booking %</th><th class="r">Delivery %</th><th>Consolidated Hub</th><th>Role</th><th></th></tr></thead>
+      <tbody>
+      <% branchReports.forEach(function(b){ %>
+        <tr>
+          <td><strong><%= b.name %></strong> (<%= b.code %>)</td>
+          <td class="r"><input form="bf_<%= b.id %>" type="number" step="0.01" min="0" max="100" name="booking_commission_pct" value="<%= b.booking_commission_pct %>" style="width:74px;text-align:right"></td>
+          <td class="r"><input form="bf_<%= b.id %>" type="number" step="0.01" min="0" max="100" name="delivery_commission_pct" value="<%= b.delivery_commission_pct %>" style="width:74px;text-align:right"></td>
+          <td>
+            <% if (b.code === 'PDY' || b.is_hub) { %>
+              <span class="muted" style="font-size:12px">Main HUB (Self)</span>
+            <% } else { %>
+              <select form="bf_<%= b.id %>" name="hub_branch_id" style="width:auto;padding:5px 8px;font-size:12.5px">
+                <% (hubBranches || []).forEach(function(hb){ %><option value="<%= hb.id %>" <%= Number(b.hub_branch_id || (hubBranches[0] && hubBranches[0].id)) === Number(hb.id) ? 'selected' : '' %>><%= hb.name %> HUB</option><% }) %>
+              </select>
+            <% } %>
+          </td>
+          <td><% if (b.code === 'PDY' || b.is_hub) { %><span class="role-pill hub">Main HUB</span><% } else { %><span class="muted">Branch</span><% } %></td>
+          <td class="r"><form id="bf_<%= b.id %>" method="post" action="/admin/branches/<%= b.id %>"><button class="small">Save</button></form></td>
+        </tr>
+      <% }) %>
+      </tbody>
+    </table>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+    <h3 style="font-size:14px;margin:0 0 8px">Add New Branch / Hub</h3>
+    <form method="post" action="/admin/branches" class="grid g3" autocomplete="off">
+      <div><label for="bc">Code *</label><input id="bc" type="text" name="code" placeholder="TRY" maxlength="10" style="text-transform:uppercase" required></div>
+      <div><label for="bn">Branch Name *</label><input id="bn" type="text" name="name" placeholder="Trichy" required></div>
+      <div><label for="bh">Consolidated Under Hub</label>
+        <select id="bh" name="hub_branch_id">
+          <% (hubBranches || []).forEach(function(hb){ %><option value="<%= hb.id %>"><%= hb.name %> (<%= hb.code %>)</option><% }) %>
+        </select>
+      </div>
+      <div><label for="bp">Booking %</label><input id="bp" type="number" step="0.01" min="0" value="0" name="booking_commission_pct"></div>
+      <div><label for="dp">Delivery %</label><input id="dp" type="number" step="0.01" min="0" value="0" name="delivery_commission_pct"></div>
+      <div style="align-self:end"><button class="small">Add Branch</button></div>
+    </form>
+  </div>
+
+  <div class="panel">
+    <h2><span>Create User / Employee Login</span></h2>
+    <form method="post" action="/admin/users" autocomplete="off">
+      <div class="grid g2">
+        <div><label for="un">Username *</label><input id="un" type="text" name="username" value="" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter username manually" required></div>
+        <div><label for="fn">Full Name *</label><input id="fn" type="text" name="full_name" placeholder="Ravi Kumar" required></div>
+        <div><label for="pw">Password *</label><input id="pw" type="password" name="password" value="" autocomplete="new-password" minlength="4" placeholder="Enter password manually (min 4 chars)" required></div>
+        <div><label for="rl">Role *</label>
+          <select id="rl" name="role">
+            <option value="staff">Branch Staff</option>
+            <option value="manager">Branch Manager</option>
+            <option value="hub">Main HUB Manager</option>
+            <option value="admin">System Admin</option>
+          </select>
+        </div>
+        <div><label for="ub">Branch (for non-Admin)</label>
+          <select id="ub" name="branch_id">
+            <% branchReports.forEach(function(b){ %><option value="<%= b.id %>"><%= b.name %> (<%= b.code %>)</option><% }) %>
+          </select>
+        </div>
+      </div>
+      <p style="margin:14px 0 0"><button class="indigo">Create User</button></p>
+    </form>
+  </div>
+</div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Branch &amp; User Activity Audit Log (Latest <%= activities.length %>)</span></h2>
+  <% if (!activities.length) { %><p class="muted">No activity logs recorded for the selected filters.</p><% } else { %>
+  <table>
+    <thead><tr><th>Time</th><th>User</th><th>Branch</th><th>Action</th><th>Entity</th><th>Details</th><th>IP</th></tr></thead>
+    <tbody>
+    <% activities.forEach(function(a){ %>
+      <tr>
+        <td class="muted" style="white-space:nowrap"><%= String(a.created_at).slice(0,19).replace('T',' ') %></td>
+        <td><strong><%= a.user_name || 'System' %></strong> <span class="muted">(<%= a.username || '—' %>)</span></td>
+        <td><%= a.branch_name || 'Admin' %></td>
+        <td><span class="tag"><%= a.action %></span></td>
+        <td class="muted"><%= a.entity_type || '—' %></td>
+        <td><%= a.details %></td>
+        <td class="muted"><%= a.ip_address || '—' %></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+<script>
+document.querySelectorAll('.bar-fill[data-w]').forEach(function(el){ el.style.width = (el.dataset.w || 0) + '%'; });
+</script>
+<%- include('footer') %>

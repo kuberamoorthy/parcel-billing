@@ -1,0 +1,86 @@
+<%- include('header', {title:'Contacts'}) %>
+<div class="row" style="justify-content:space-between;margin-bottom:16px">
+  <div>
+    <h1 style="margin-bottom:2px">Contacts</h1>
+    <p class="muted" style="margin:0">Quick-select senders and receivers while booking parcels</p>
+  </div>
+  <div class="row">
+    <form method="get" action="/contacts" class="row">
+      <input type="text" name="q" value="<%= search %>" placeholder="Search name, mobile, GSTIN" style="width:220px">
+      <button class="line small">Search</button>
+    </form>
+    <button type="button" id="toggleCon">Add Contact</button>
+  </div>
+</div>
+
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<div id="addConBox" class="modal-card <%= (!error && contacts.length) ? 'hidden' : '' %>">
+  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+    <h2 style="margin:0">New Contact</h2>
+    <button type="button" class="line small" id="closeCon">Close</button>
+  </div>
+  <form method="post" action="/contacts">
+    <div class="grid g3">
+      <div><label for="cn">Customer / Party Name *</label><input id="cn" type="text" name="name" placeholder="Full name or business" required></div>
+      <div><label for="cm">Mobile</label><input id="cm" type="text" name="mobile" inputmode="tel" placeholder="10-digit mobile"></div>
+      <div><label for="cg">GSTIN</label><input id="cg" type="text" name="gstin" style="text-transform:uppercase" placeholder="Optional GSTIN"></div>
+      <div><label for="ct">Contact Type</label>
+        <select id="ct" name="contact_type">
+          <option value="BOTH">Sender &amp; Receiver</option>
+          <option value="SENDER">Sender only</option>
+          <option value="RECEIVER">Receiver only</option>
+        </select>
+      </div>
+      <div><label for="cc">City / Area</label><input id="cc" type="text" name="city" placeholder="e.g. Kumbakonam / Pondicherry"></div>
+      <% if (canPickBranch) { %>
+      <div><label for="cb">Branch</label>
+        <select id="cb" name="branch_id">
+          <option value="">All Branches (Shared)</option>
+          <% branches.forEach(function(b){ %><option value="<%= b.id %>"><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+        </select>
+      </div>
+      <% } %>
+      <div><label for="ca">Address</label><input id="ca" type="text" name="address" placeholder="Street / landmark"></div>
+      <div><label for="cnt">Notes</label><input id="cnt" type="text" name="notes" placeholder="Optional remarks"></div>
+    </div>
+    <p style="margin:14px 0 0"><button>Save Contact</button></p>
+  </form>
+</div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Saved Contacts (<%= contacts.length %>)</span></h2>
+  <% if (!contacts.length) { %><p class="muted">No contacts found. Click <strong>Add Contact</strong> to add a sender or receiver.</p><% } else { %>
+  <table>
+    <thead><tr><th>Name</th><th>Type</th><th>Mobile</th><th>GSTIN</th><th>City / Address</th><th>Branch</th><th></th></tr></thead>
+    <tbody>
+    <% contacts.forEach(function(c){ %>
+      <tr>
+        <td><strong><%= c.name %></strong><% if (c.notes) { %><br><span class="muted" style="font-size:12px"><%= c.notes %></span><% } %></td>
+        <td><span class="tag"><%= c.contact_type %></span></td>
+        <td><%= c.mobile || '—' %></td>
+        <td><%= c.gstin || '—' %></td>
+        <td><%= c.city || '—' %><% if (c.address) { %><br><span class="muted" style="font-size:12px"><%= c.address %></span><% } %></td>
+        <td><%= c.branch_name || 'Shared' %></td>
+        <td class="r">
+          <% if (canPickBranch || c.branch_id === user.branch_id) { %>
+          <form method="post" action="/contacts/<%= c.id %>/delete" data-confirm="Delete contact <%= c.name %>?" onsubmit="return confirm(this.dataset.confirm)"><button class="small danger">Delete</button></form>
+          <% } %>
+        </td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+  <% } %>
+</div>
+
+<script>
+(function(){
+  var box=document.getElementById('addConBox'), btn=document.getElementById('toggleCon'), cls=document.getElementById('closeCon');
+  if(btn) btn.addEventListener('click',function(){ box.classList.toggle('hidden'); if(!box.classList.contains('hidden')) document.getElementById('cn').focus(); });
+  if(cls) cls.addEventListener('click',function(){ box.classList.add('hidden'); });
+})();
+</script>
+<%- include('footer') %>
+

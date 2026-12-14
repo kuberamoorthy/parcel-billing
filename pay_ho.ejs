@@ -1,0 +1,47 @@
+<%- include('header', {title:'Pay to Admin'}) %>
+<div class="row" style="justify-content:space-between;margin-bottom:14px">
+  <div>
+    <h1 style="margin:0">Pay to Admin (Hub → Admin Consolidated Billing)</h1>
+    <div class="muted" style="font-size:13px">Flow: Branches + Hub → Consolidated Billing → <%= selectedBranch.name %> HUB → Admin</div>
+  </div>
+  <div class="row">
+    <% if (canSwitchHub && branches.length) { %>
+    <form method="get" action="/pay-head-office" class="row">
+      <label for="pho_br" style="margin:0">Hub</label>
+      <select id="pho_br" name="branch" style="width:auto" onchange="this.form.submit()">
+        <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %> (<%= b.code %>)</option><% }) %>
+      </select>
+    </form>
+    <% } %>
+    <a class="btn line" href="/pay-to-hub">Verify Branch Payments</a>
+    <a class="btn line" href="/ledger<%= selectedBranch.id ? '?branch=' + selectedBranch.id : '' %>">Open Daily Ledger</a>
+  </div>
+</div>
+
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<div class="list-summary-bar">
+  <div><small>Responsible Hub</small><b><%= hubCommission.name %> (HUB)</b></div>
+  <div><small>Hub + Branches Included</small><b><%= 1 + (hubCommission.associated_branches || []).length %> Locations</b></div>
+  <div><small>Consolidated Bills (<%= curMonth %>)</small><b><%= hubCommission.month_bills %></b></div>
+  <div><small>Consolidated Payable (₹<%= billFee %>/bill)</small><b>₹ <%= fmt(hubCommission.total_payable) %></b></div>
+  <div><small>Total Outstanding to Admin</small><b class="<%= hubCommission.total_outstanding > 0 ? 'neg' : '' %>">₹ <%= fmt(hubCommission.total_outstanding) %></b></div>
+</div>
+
+<%- include('commission_pay_box', {
+  hubCommission,
+  commissionUpi,
+  commissionPayments,
+  branches,
+  curMonth,
+  allowHubSwitch: canSwitchHub,
+  commissionSwitchAction: '/pay-head-office',
+  commissionSwitchParam: 'branch',
+  returnTo
+}) %>
+
+<% if (isSystemAdmin) { %>
+  <%- include('settings_box', { returnTo, adminQrInfo: commissionUpi }) %>
+<% } %>
+<%- include('footer') %>

@@ -1,0 +1,43 @@
+<%- include('header', {title:'Trips'}) %>
+<div class="row" style="justify-content:space-between;margin-bottom:14px">
+  <h1 style="margin:0">Trips <span class="count-pill"><%= tripSummary.totalTrips %> <%= tripSummary.totalTrips === 1 ? 'trip' : 'trips' %></span></h1>
+  <div class="row">
+    <% if (hubScope && branches.length) { %>
+    <form method="get" action="/trips" class="row">
+      <label for="tr_br" style="margin:0">Branch</label>
+      <select id="tr_br" name="branch" style="width:auto" onchange="this.form.submit()">
+        <% if (user.is_admin) { %><option value="">All Branches (Network)</option><% } %>
+        <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= String(filterBranch)===String(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+      </select>
+    </form>
+    <% } %>
+    <a class="btn amber" href="/trips/new" title="Create and load a new trip">New Trip</a>
+  </div>
+</div>
+<% const groups = (hubScope && !filterBranch)
+  ? [['Active Dispatched Trips (All Branches)', incoming], ['All Network Trips', outgoing]]
+  : [['Incoming trips (to my branch)', incoming], ['My outgoing trips', outgoing]]; %>
+<% groups.forEach(function(g){ %>
+<div class="panel" style="overflow-x:auto"><h2><span><%= g[0] %> (<%= g[1].length %>)</span></h2>
+<% if (!g[1].length) { %><p class="muted">No trips yet.</p><% } else { %>
+<table><thead><tr><th>Trip</th><th>Vehicle</th><th>Route</th><th>Dispatched</th><th class="r">Parcels</th><th class="r">To collect</th><th>Status</th></tr></thead><tbody>
+<% g[1].forEach(function(t){ %><tr>
+  <td><a href="/trips/<%= t.id %>"><strong><%= t.trip_no %></strong></a></td><td><strong><%= t.vehicle_no %></strong></td>
+  <td><%= t.from_name %> → <%= t.to_name %></td><td class="muted"><%= t.dispatched_at.slice(0,16) %></td>
+  <td class="r"><%= t.cnt %></td><td class="r">₹ <%= fmt(t.topay) %></td><td><span class="tag <%= t.status %>"><%= t.status %></span></td></tr><% }) %>
+</tbody></table><% } %></div>
+<% }) %>
+
+<div class="panel">
+  <h2><span>Trips Overview Summary</span></h2>
+  <div class="list-summary-bar" style="margin-bottom:0">
+    <div><small>Total Trips</small><b><%= tripSummary.totalTrips %></b></div>
+    <div><small>In Transit</small><b><%= tripSummary.dispatched %></b></div>
+    <div><small>Arrived</small><b><%= tripSummary.arrived %></b></div>
+    <div><small>Loaded Bookings</small><b><%= tripSummary.totalParcels %></b></div>
+    <div><small>Total Freight</small><b>₹ <%= fmt(tripSummary.freight) %></b></div>
+    <div><small>To Collect (Dest.)</small><b>₹ <%= fmt(tripSummary.topay) %></b></div>
+    <div><small>Already Paid</small><b>₹ <%= fmt(tripSummary.paid) %></b></div>
+  </div>
+</div>
+<%- include('footer') %>

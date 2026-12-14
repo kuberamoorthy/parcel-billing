@@ -1,0 +1,73 @@
+<div class="panel" id="company-settings">
+  <h2>
+    <span>Admin Receiving Payment QR Code &amp; Details</span>
+    <span class="tag <%= (typeof adminQrInfo !== 'undefined' && adminQrInfo && adminQrInfo.configured) ? 'VERIFIED' : 'PENDING' %>">
+      <%= (typeof adminQrInfo !== 'undefined' && adminQrInfo && adminQrInfo.configured) ? 'Configured for Hubs' : 'Not Configured' %>
+    </span>
+  </h2>
+  <div class="qr-grid">
+    <div class="qr-box">
+      <div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Active Admin Receiving QR</div>
+      <% if (typeof adminQrInfo !== 'undefined' && adminQrInfo && adminQrInfo.configured) { %>
+        <% if (adminQrInfo.hasCustomQr) { %>
+          <div class="qr-img-wrap"><img src="<%= adminQrInfo.customQrUrl %>" alt="Configured Admin Payment QR"></div>
+        <% } else if (adminQrInfo.qrSvg) { %>
+          <div class="qr-svg-wrap"><%- adminQrInfo.qrSvg %></div>
+        <% } %>
+        <div style="font-size:13px;font-weight:700;color:var(--slate-navy);margin-top:4px"><%= adminQrInfo.upiName %></div>
+        <% if (adminQrInfo.upiId) { %><div class="muted" style="font-size:12px;word-break:break-all"><%= adminQrInfo.upiId %></div><% } %>
+        <% if (adminQrInfo.payNote) { %><div class="muted" style="font-size:11.5px;margin-top:4px"><%= adminQrInfo.payNote %></div><% } %>
+        <% if (appSettings.has_admin_qr) { %>
+          <form method="post" action="/settings/upi" style="margin-top:10px">
+            <input type="hidden" name="return_to" value="<%= returnTo %>">
+            <input type="hidden" name="upi_id" value="<%= appSettings.upi_id || '' %>">
+            <input type="hidden" name="upi_name" value="<%= appSettings.upi_name || '' %>">
+            <input type="hidden" name="admin_pay_note" value="<%= appSettings.admin_pay_note || '' %>">
+            <input type="hidden" name="clear_admin_qr" value="1">
+            <button class="small danger" type="submit">Remove Uploaded QR</button>
+          </form>
+        <% } %>
+      <% } else { %>
+        <div class="qr-placeholder">
+          <strong>No QR Configured</strong>
+          <p style="margin:6px 0 0">Enter your UPI ID and/or upload your payment QR image so Hubs can scan and pay you directly.</p>
+        </div>
+      <% } %>
+    </div>
+
+    <div>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">
+        Configure the Admin receiving UPI ID and/or upload a GPay / Bank QR code image. All Hubs view this QR code in read-only mode to pay consolidated bills to Admin.
+      </p>
+      <form method="post" action="/settings/upi" autocomplete="off">
+        <input type="hidden" name="return_to" value="<%= returnTo %>">
+        <input type="hidden" name="admin_qr_dataurl" id="adm_qr_data">
+        <div class="grid g2">
+          <div>
+            <label for="cfg_upi">Admin Receiving UPI ID</label>
+            <input id="cfg_upi" type="text" name="upi_id" value="<%= appSettings.upi_id || '' %>" placeholder="e.g. adminname@okaxis">
+          </div>
+          <div>
+            <label for="cfg_uname">Payee / Admin Display Name</label>
+            <input id="cfg_uname" type="text" name="upi_name" value="<%= appSettings.upi_name || '' %>" placeholder="System Admin">
+          </div>
+          <div>
+            <label for="cfg_note">Payment Instructions / Account Note</label>
+            <input id="cfg_note" type="text" name="admin_pay_note" value="<%= appSettings.admin_pay_note || '' %>" maxlength="255" placeholder="e.g. Mention Hub name &amp; month in remark">
+          </div>
+          <div>
+            <label for="adm_qr_file">Upload Custom Admin QR Image (PNG/JPG)</label>
+            <input id="adm_qr_file" type="file" accept="image/png,image/jpeg,image/webp">
+            <img id="adm_qr_prev" class="proof-preview" alt="Admin QR preview">
+          </div>
+        </div>
+        <p style="margin:12px 0 0"><button class="indigo" type="submit">Save Admin QR &amp; Payment Details</button></p>
+      </form>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  if (window.bindImageDataInput) window.bindImageDataInput('adm_qr_file', 'adm_qr_data', '', 'adm_qr_prev', 900, true);
+})();
+</script>
