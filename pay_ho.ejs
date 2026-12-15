@@ -1,22 +1,30 @@
 <%- include('header', {title:'Pay to Admin'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
+<div class="page-head">
   <div>
-    <h1 style="margin:0">Pay to Admin (Hub → Admin Consolidated Billing)</h1>
-    <div class="muted" style="font-size:13px">Flow: Branches + Hub → Consolidated Billing → <%= selectedBranch.name %> HUB → Admin</div>
+    <h1>Pay to Admin (Hub → Admin Consolidated Billing)</h1>
+    <p class="sub">Flow: Branches + Hub → Consolidated Billing → <%= selectedBranch.name %> HUB → Admin</p>
   </div>
   <div class="row">
-    <% if (canSwitchHub && branches.length) { %>
-    <form method="get" action="/pay-head-office" class="row">
-      <label for="pho_br" style="margin:0">Hub</label>
-      <select id="pho_br" name="branch" style="width:auto" onchange="this.form.submit()">
-        <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %> (<%= b.code %>)</option><% }) %>
-      </select>
-    </form>
-    <% } %>
+    <a class="btn line" href="/export/commissions.xlsx?<%= dateFrom ? 'from=' + dateFrom + '&to=' + dateTo : '' %>">Download Excel</a>
     <a class="btn line" href="/pay-to-hub">Verify Branch Payments</a>
     <a class="btn line" href="/ledger<%= selectedBranch.id ? '?branch=' + selectedBranch.id : '' %>">Open Daily Ledger</a>
   </div>
 </div>
+
+<form method="get" action="/pay-head-office" class="filter-bar">
+  <% if (canSwitchHub && branches.length) { %>
+  <div class="fld">
+    <label for="pho_br">Hub</label>
+    <select id="pho_br" name="branch" onchange="this.form.submit()">
+      <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %> (<%= b.code %>)</option><% }) %>
+    </select>
+  </div>
+  <% } %>
+  <div class="fld"><label for="pho_from">From date</label><input id="pho_from" type="date" name="from" value="<%= dateFrom || '' %>"></div>
+  <div class="fld"><label for="pho_to">To date</label><input id="pho_to" type="date" name="to" value="<%= dateTo || '' %>"></div>
+  <button class="indigo" type="submit">Filter</button>
+  <a class="btn line" href="/pay-head-office<%= selectedBranch.id ? '?branch=' + selectedBranch.id : '' %>">Reset</a>
+</form>
 
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
@@ -30,15 +38,9 @@
 </div>
 
 <%- include('commission_pay_box', {
-  hubCommission,
-  commissionUpi,
-  commissionPayments,
-  branches,
-  curMonth,
-  allowHubSwitch: canSwitchHub,
-  commissionSwitchAction: '/pay-head-office',
-  commissionSwitchParam: 'branch',
-  returnTo
+  hubCommission, commissionUpi, commissionPayments, branches, curMonth,
+  allowHubSwitch: canSwitchHub, commissionSwitchAction: '/pay-head-office',
+  commissionSwitchParam: 'branch', returnTo
 }) %>
 
 <% if (isSystemAdmin) { %>

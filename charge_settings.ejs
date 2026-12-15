@@ -1,68 +1,84 @@
-<%- include('header', {title:'Charge Settings'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
+<%- include('header', {title:'Charge & Risk Controls'}) %>
+<div class="page-head">
   <div>
-    <h1 style="margin:0">Charge Settings</h1>
-    <div class="muted" style="font-size:13px">Only the Main Hub can switch charges ON or OFF and set the rates. Branches cannot change them.</div>
+    <h1>Charge &amp; Risk Controls</h1>
+    <p class="sub">Main HUB controls which charge columns are ON/OFF and their rates. Branch operators cannot edit these.</p>
+  </div>
+  <div class="row">
+    <a class="btn line" href="/booking/new">Open New Booking</a>
+    <button class="btn emerald" type="submit" form="chgForm">Save Charge Settings</button>
   </div>
 </div>
+
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
 
-<form method="post" action="/settings/charges" class="panel" autocomplete="off">
-  <h2><span>Charges added to every new booking</span><span class="muted" style="font-weight:400;font-size:12px">Percentages are taken on freight (quantity × unit price)</span></h2>
+<form method="post" action="/settings/charges" id="chgForm" class="panel" autocomplete="off">
+  <h2>
+    <span>Booking Charge Configuration</span>
+    <span class="muted" style="font-weight:500;font-size:12px">Percentages apply on freight (quantity × unit price). Fixed ₹ applies per bill.</span>
+  </h2>
   <div style="overflow-x:auto">
   <table class="cfg-tbl">
-    <thead><tr><th>Charge</th><th>ON / OFF</th><th>Rate</th><th>How it is calculated</th></tr></thead>
+    <thead><tr><th>Charge Column</th><th>ON / OFF</th><th>Rate / Fixed Value</th><th>Calculation Rule</th></tr></thead>
     <tbody>
       <tr>
-        <td><strong>Loading</strong><br><span class="muted">Origin branch</span></td>
-        <td><label class="sw"><input type="checkbox" name="loading_on" value="1" <%= cfg.loading_on ? 'checked' : '' %>><span>On</span></label></td>
-        <td><div class="unit"><input type="number" name="loading_pct" step="0.01" min="0" max="100" value="<%= cfg.loading_pct %>" aria-label="Loading percent"><b>%</b></div></td>
-        <td class="muted">Freight × loading %</td>
-      </tr>
-      <tr>
-        <td><strong>Unloading</strong><br><span class="muted">Destination branch</span></td>
-        <td><label class="sw"><input type="checkbox" name="unloading_on" value="1" <%= cfg.unloading_on ? 'checked' : '' %>><span>On</span></label></td>
-        <td><div class="unit"><input type="number" name="unloading_pct" step="0.01" min="0" max="100" value="<%= cfg.unloading_pct %>" aria-label="Unloading percent"><b>%</b></div></td>
-        <td class="muted">Freight × unloading %</td>
-      </tr>
-      <tr>
-        <td><strong>Handling</strong><br><span class="muted">Company. OFF by default</span></td>
-        <td><label class="sw"><input type="checkbox" name="handling_on" value="1" <%= cfg.handling_on ? 'checked' : '' %>><span>On</span></label></td>
-        <td><div class="unit"><input type="number" name="handling_pct" step="0.01" min="0" max="100" value="<%= cfg.handling_pct %>" aria-label="Handling percent"><b>%</b></div></td>
-        <td class="muted">Freight × handling %. When OFF it is not added to any bill.</td>
-      </tr>
-      <tr>
-        <td><strong>Document</strong><br><span class="muted">Company</span></td>
-        <td><label class="sw"><input type="checkbox" name="document_on" value="1" <%= cfg.document_on ? 'checked' : '' %>><span>On</span></label></td>
-        <td><div class="unit"><b>₹</b><input type="number" name="document_amount" step="0.01" min="0" value="<%= cfg.document_amount %>" aria-label="Document charge amount"></div></td>
-        <td class="muted">Fixed amount added automatically to every bill</td>
-      </tr>
-      <tr>
-        <td><strong>Risk coverage</strong><br><span class="muted">Company</span></td>
-        <td><label class="sw"><input type="checkbox" name="risk_on" value="1" <%= cfg.risk_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td><strong>Risk Columns &amp; Cover</strong><br><span class="muted">Origin &amp; Company</span></td>
+        <td><label class="sw"><input type="checkbox" name="risk_on" value="1" <%= cfg.risk_on ? 'checked' : '' %>><span>Enabled</span></label></td>
         <td><div class="unit"><input type="number" name="risk_pct" step="0.001" min="0" max="100" value="<%= cfg.risk_pct %>" aria-label="Risk percent"><b>%</b></div></td>
-        <td class="muted">Item value × risk %. The booking page still has a tick box for each parcel.</td>
+        <td class="muted">When OFF, Risk columns are hidden and ₹0 on new bookings. When ON, item value × Risk %.</td>
       </tr>
       <tr>
-        <td><strong>ODA</strong></td>
-        <td><label class="sw"><input type="checkbox" name="oda_on" value="1" <%= cfg.oda_on ? 'checked' : '' %>><span>On</span></label></td>
-        <td class="muted">Typed in</td><td class="muted">Amount typed at booking</td>
+        <td><strong>Handling Charge</strong><br><span class="muted">Company (OFF by default)</span></td>
+        <td><label class="sw"><input type="checkbox" name="handling_on" value="1" <%= cfg.handling_on ? 'checked' : '' %>><span>Enabled</span></label></td>
+        <td><div class="unit"><input type="number" name="handling_pct" step="0.01" min="0" max="100" value="<%= cfg.handling_pct %>" aria-label="Handling percent"><b>%</b></div></td>
+        <td class="muted">Freight × Handling %. Excluded from bills when OFF.</td>
       </tr>
       <tr>
-        <td><strong>Door pickup</strong></td>
-        <td><label class="sw"><input type="checkbox" name="door_pickup_on" value="1" <%= cfg.door_pickup_on ? 'checked' : '' %>><span>On</span></label></td>
-        <td class="muted">Typed in</td><td class="muted">Amount typed at booking</td>
+        <td><strong>Loading Charge</strong><br><span class="muted">Origin branch (From)</span></td>
+        <td><label class="sw"><input type="checkbox" name="loading_on" value="1" <%= cfg.loading_on ? 'checked' : '' %>><span>Enabled</span></label></td>
+        <td><div class="unit"><input type="number" name="loading_pct" step="0.01" min="0" max="100" value="<%= cfg.loading_pct %>" aria-label="Loading percent"><b>%</b></div></td>
+        <td class="muted">Auto-calculated: Freight × Loading % (Default 7%).</td>
       </tr>
       <tr>
-        <td><strong>Door delivery</strong></td>
-        <td><label class="sw"><input type="checkbox" name="door_delivery_on" value="1" <%= cfg.door_delivery_on ? 'checked' : '' %>><span>On</span></label></td>
-        <td class="muted">Typed in</td><td class="muted">Amount typed at booking</td>
+        <td><strong>Unloading Charge</strong><br><span class="muted">Destination branch (To)</span></td>
+        <td><label class="sw"><input type="checkbox" name="unloading_on" value="1" <%= cfg.unloading_on ? 'checked' : '' %>><span>Enabled</span></label></td>
+        <td><div class="unit"><input type="number" name="unloading_pct" step="0.01" min="0" max="100" value="<%= cfg.unloading_pct %>" aria-label="Unloading percent"><b>%</b></div></td>
+        <td class="muted">Auto-calculated: Freight × Unloading % (Default 5%).</td>
+      </tr>
+      <tr>
+        <td><strong>Document Charge</strong><br><span class="muted">Company account (Fixed)</span></td>
+        <td><label class="sw"><input type="checkbox" name="document_on" value="1" <%= cfg.document_on ? 'checked' : '' %>><span>Enabled</span></label></td>
+        <td><div class="unit"><b>₹</b><input type="number" name="document_amount" step="0.01" min="0" value="<%= cfg.document_amount %>" aria-label="Document charge amount"></div></td>
+        <td class="muted">Fixed ₹ amount (default ₹50) auto-applied to every applicable bill.</td>
+      </tr>
+      <tr>
+        <td><strong>OD / ODA Charge</strong><br><span class="muted">Destination branch (To)</span></td>
+        <td><label class="sw"><input type="checkbox" name="oda_on" value="1" <%= cfg.oda_on ? 'checked' : '' %>><span>Enabled</span></label></td>
+        <td><div class="unit"><input type="number" name="oda_pct" step="0.01" min="0" max="100" value="<%= cfg.oda_pct || 0 %>" aria-label="ODA percent"><b>%</b></div></td>
+        <td class="muted">Set 0% for manual entry at booking, or set % to auto-calculate from freight.</td>
+      </tr>
+      <tr>
+        <td><strong>Door Pickup</strong><br><span class="muted">Origin branch (From)</span></td>
+        <td><label class="sw"><input type="checkbox" name="door_pickup_on" value="1" <%= cfg.door_pickup_on ? 'checked' : '' %>><span>Enabled</span></label></td>
+        <td class="muted">Manual at booking</td>
+        <td class="muted">Door pickup fee entered during booking.</td>
+      </tr>
+      <tr>
+        <td><strong>Door Delivery</strong><br><span class="muted">Destination branch (To)</span></td>
+        <td><label class="sw"><input type="checkbox" name="door_delivery_on" value="1" <%= cfg.door_delivery_on ? 'checked' : '' %>><span>Enabled</span></label></td>
+        <td><div class="unit"><input type="number" name="door_delivery_pct" step="0.01" min="0" max="100" value="<%= cfg.door_delivery_pct || 0 %>" aria-label="Door delivery percent"><b>%</b></div></td>
+        <td class="muted">Active only when Door Delivery is selected. Set 0% for manual input or % for auto-calculation.</td>
+      </tr>
+      <tr>
+        <td><strong>GST %</strong><br><span class="muted">Tax on Subtotal</span></td>
+        <td class="muted">Active when &gt; 0%</td>
+        <td><div class="unit"><input type="number" name="gst_pct" step="0.01" min="0" max="100" value="<%= cfg.gst_pct !== undefined ? cfg.gst_pct : gstPct %>" aria-label="GST percent"><b>%</b></div></td>
+        <td class="muted">Applied on Subtotal when &gt; 0%. Set 0% for RCM / tax-exempt billing.</td>
       </tr>
     </tbody>
   </table>
   </div>
-  <p style="margin:14px 0 0"><button class="amber" type="submit">Save charge settings</button></p>
-  <p class="muted" style="font-size:12.5px;margin:10px 0 0">Changes apply to new bookings only. Bills already made keep their amounts.</p>
+  <p class="muted" style="font-size:12.5px;margin:12px 0 0">Click <strong>Save Charge Settings</strong> at the top-right to apply immediately to all new bookings without altering historical bills.</p>
 </form>
 <%- include('footer') %>

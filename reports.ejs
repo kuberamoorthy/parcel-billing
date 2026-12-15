@@ -1,35 +1,47 @@
 <%- include('header', {title:'Monthly Report'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
-  <h1 style="margin:0">Monthly report: <%= selectedBranch.name %></h1>
-  <a class="btn line dl-btn" href="/export/report.xlsx?month=<%= month %>&branch=<%= selectedBranch.id %>">Download Excel</a>
-  <form method="get" class="row">
-    <% if (canSwitchBranch) { %>
-      <label for="br" style="margin:0">Branch</label>
-      <select id="br" name="branch" style="width:auto">
-        <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
-      </select>
-    <% } %>
-    <label for="m" style="margin:0">Month</label><input id="m" type="month" name="month" value="<%= month %>" style="width:auto"><button class="small">Show</button>
-  </form>
+<div class="page-head">
+  <div>
+    <h1>Monthly Report: <%= selectedBranch.name %></h1>
+    <p class="sub">Billing summary &amp; monthly ledger breakdown for <%= month %></p>
+  </div>
+  <div class="row">
+    <a class="btn line" href="/export/report.xlsx?month=<%= month %>&branch=<%= selectedBranch.id %>">Download Excel</a>
+  </div>
 </div>
+
+<form method="get" action="/reports" class="filter-bar">
+  <% if (canSwitchBranch) { %>
+  <div class="fld">
+    <label for="br">Branch</label>
+    <select id="br" name="branch">
+      <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+    </select>
+  </div>
+  <% } %>
+  <div class="fld"><label for="m">Month</label><input id="m" type="month" name="month" value="<%= month %>"></div>
+  <button class="indigo" type="submit">Show Report</button>
+</form>
+
 <% const tc = byPay.reduce(function(s,r){return s+r.c},0), tn = byPay.reduce(function(s,r){return s+Number(r.n)},0), tf = byPay.reduce(function(s,r){return s+Number(r.f)},0); %>
 <div class="grid g3">
-  <div class="panel"><h2>Bookings</h2><div class="big"><%= tc %></div><div class="muted">parcels · ₹ <%= fmt(tn) %> billed · freight ₹ <%= fmt(tf) %></div></div>
-  <div class="panel"><h2>Deliveries</h2><div class="big"><%= deliv.c %></div><div class="muted">parcels delivered · ₹ <%= fmt(deliv.n) %></div></div>
-  <div class="panel"><h2>Closing balance</h2><div class="big">₹ <%= fmt(closing) %></div><div class="muted">Opening ₹ <%= fmt(opening) %></div></div>
+  <div class="panel"><h2><span>Bookings</span></h2><div class="big"><%= tc %></div><div class="muted">parcels · ₹ <%= fmt(tn) %> billed · freight ₹ <%= fmt(tf) %></div></div>
+  <div class="panel"><h2><span>Deliveries</span></h2><div class="big"><%= deliv.c %></div><div class="muted">parcels delivered · ₹ <%= fmt(deliv.n) %></div></div>
+  <div class="panel"><h2><span>Closing balance</span></h2><div class="big">₹ <%= fmt(closing) %></div><div class="muted">Opening ₹ <%= fmt(opening) %></div></div>
 </div>
+
 <div class="grid g2">
-  <div class="panel" style="overflow-x:auto"><h2>Bookings by payment type</h2>
+  <div class="panel" style="overflow-x:auto"><h2><span>Bookings by Payment Type</span></h2>
     <table><thead><tr><th>Type</th><th class="r">Parcels</th><th class="r">Freight</th><th class="r">Net amount</th></tr></thead><tbody>
-    <% byPay.forEach(function(r){ %><tr><td><%= r.payment_type.replace('_',' ') %></td><td class="r"><%= r.c %></td><td class="r"><%= fmt(r.f) %></td><td class="r"><%= fmt(r.n) %></td></tr><% }) %>
+    <% byPay.forEach(function(r){ %><tr><td><span class="tag <%= r.payment_type %>"><%= r.payment_type.replace('_',' ') %></span></td><td class="r"><%= r.c %></td><td class="r"><%= fmt(r.f) %></td><td class="r"><strong>₹ <%= fmt(r.n) %></strong></td></tr><% }) %>
     <% if (!byPay.length) { %><tr><td colspan="4" class="muted">No bookings this month.</td></tr><% } %>
     </tbody></table></div>
-  <div class="panel" style="overflow-x:auto"><h2>Bookings by destination</h2>
+  <div class="panel" style="overflow-x:auto"><h2><span>Bookings by Destination</span></h2>
     <table><thead><tr><th>Branch</th><th class="r">Parcels</th><th class="r">Net amount</th></tr></thead><tbody>
-    <% byDest.forEach(function(r){ %><tr><td><%= r.name %></td><td class="r"><%= r.c %></td><td class="r"><%= fmt(r.n) %></td></tr><% }) %>
+    <% byDest.forEach(function(r){ %><tr><td><%= r.name %></td><td class="r"><%= r.c %></td><td class="r"><strong>₹ <%= fmt(r.n) %></strong></td></tr><% }) %>
     <% if (!byDest.length) { %><tr><td colspan="3" class="muted">No bookings this month.</td></tr><% } %>
     </tbody></table></div>
 </div>
+
 <% const bookingRows = [
   ['A. Parcel Charges - Paid (+)', 'BOOKING_PAID'],
   ['B. Cancelled Parcel Charges - Paid (-)', 'BOOKING_PAID_CANCEL'],
@@ -57,7 +69,7 @@
   ['Y. Door Delivery Commission (-)', 'DELIVERY_CHARGE'],
   ['Z. Cancelled Door Delivery Commission (+)', 'DELIVERY_CHARGE_CANCEL']
 ]; %>
-<div class="panel" style="overflow-x:auto"><h2>Ledger for the month</h2>
+<div class="panel" style="overflow-x:auto"><h2><span>Ledger for the Month</span></h2>
   <table class="ledger-sheet">
     <tr class="sec-row"><td class="col-no">1</td><td>Opening Balance</td><td class="col-amt"></td><td class="col-amt"><%= fmt(opening) %></td></tr>
     <tr class="sec-row"><td class="col-no">2</td><td>Bookings</td><td class="col-amt"></td><td class="col-amt"></td></tr>
@@ -76,15 +88,16 @@
     <tr class="close-row"><td class="col-no">7</td><td>Closing Balance</td><td class="col-amt"></td><td class="col-amt"><%= fmt(closing) %></td></tr>
   </table>
 </div>
-<div class="panel" style="overflow-x:auto"><h2>Company account charges for the month (from branch bookings)</h2>
+
+<div class="panel" style="overflow-x:auto"><h2><span>Company Account Charges (<%= month %>)</span></h2>
   <table>
     <tr><td>Document charges</td><td class="r"><%= fmt(companyM.DOCUMENT||0) %></td></tr>
     <tr><td>Freight charges</td><td class="r"><%= fmt(companyM.FREIGHT||0) %></td></tr>
-    <tr><td>Handling charges</td><td class="r"><%= fmt(companyM.HANDLING||0) %></td></tr>
-    <tr><td>Risk coverage</td><td class="r"><%= fmt(companyM.RISK||0) %></td></tr>
+    <% if (Number(cfg.handling_on) === 1 || Number(companyM.HANDLING) > 0) { %><tr><td>Handling charges</td><td class="r"><%= fmt(companyM.HANDLING||0) %></td></tr><% } %>
+    <% if (Number(cfg.risk_on) === 1 || Number(companyM.RISK) > 0) { %><tr><td>Risk coverage</td><td class="r"><%= fmt(companyM.RISK||0) %></td></tr><% } %>
     <tr><td>GST</td><td class="r"><%= fmt(companyM.GST||0) %></td></tr>
     <tr><td>Round off</td><td class="r"><%= fmt(companyM.ROUND_OFF||0) %></td></tr>
-    <tr><td><strong>Total company allocation</strong></td><td class="r"><strong><%= fmt(companyTotal) %></strong></td></tr>
+    <tr><td><strong>Total company allocation</strong></td><td class="r"><strong>₹ <%= fmt(companyTotal) %></strong></td></tr>
   </table>
 </div>
 <%- include('footer') %>

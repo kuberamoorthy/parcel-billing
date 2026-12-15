@@ -48,6 +48,30 @@ async function ensureColumn(conn, dbName, tableName, colName, alterSql) {
   // Upgrade existing tables idempotently
   await ensureColumn(conn, targetDatabase, 'branches', 'is_hub', 'ALTER TABLE branches ADD COLUMN is_hub TINYINT(1) NOT NULL DEFAULT 0 AFTER name');
   await ensureColumn(conn, targetDatabase, 'branches', 'hub_branch_id', 'ALTER TABLE branches ADD COLUMN hub_branch_id INT NULL AFTER is_hub');
+  await ensureColumn(conn, targetDatabase, 'branches', 'phone', 'ALTER TABLE branches ADD COLUMN phone VARCHAR(25) NULL AFTER hub_branch_id');
+  await ensureColumn(conn, targetDatabase, 'branches', 'address', 'ALTER TABLE branches ADD COLUMN address VARCHAR(255) NULL AFTER phone');
+
+  const defaultSettings = [
+    ['chg_loading_on', '1'],
+    ['chg_loading_pct', '7'],
+    ['chg_unloading_on', '1'],
+    ['chg_unloading_pct', '5'],
+    ['chg_handling_on', '0'],
+    ['chg_handling_pct', '20'],
+    ['chg_document_on', '1'],
+    ['chg_document_amount', '50'],
+    ['chg_risk_on', '1'],
+    ['chg_risk_pct', String(process.env.RISK_PERCENT || 0.05)],
+    ['chg_oda_on', '1'],
+    ['chg_oda_pct', '0'],
+    ['chg_door_pickup_on', '1'],
+    ['chg_door_delivery_on', '1'],
+    ['chg_door_delivery_pct', '0'],
+    ['chg_gst_pct', String(process.env.GST_PERCENT || 0)],
+  ];
+  for (const [k, v] of defaultSettings) {
+    await conn.query('INSERT IGNORE INTO settings (skey, svalue) VALUES (?, ?)', [k, v]);
+  }
   await conn.query('ALTER TABLE users MODIFY COLUMN branch_id INT NULL');
   await conn.query("ALTER TABLE users MODIFY COLUMN role ENUM('admin','hub','manager','staff') NOT NULL DEFAULT 'manager'");
   await ensureColumn(conn, targetDatabase, 'users', 'last_login_at', 'ALTER TABLE users ADD COLUMN last_login_at DATETIME NULL AFTER is_active');

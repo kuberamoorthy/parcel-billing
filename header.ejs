@@ -19,10 +19,10 @@
   <button type="button" class="menu-btn" id="menuToggle" aria-label="Toggle navigation menu" aria-expanded="false">Menu</button>
   <a class="logo" href="<%= user.is_admin ? '/admin' : '/' %>">
     <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
-    <span class="nm"><%= company %><small><%= user.is_admin ? 'Admin Control' : (canUseHub ? 'Pondicherry HUB · Logistics' : 'Parcel Billing') %></small></span>
+    <span class="nm"><%= company %><small><%= user.is_admin ? 'Admin Control' : (canUseHub ? 'Pondicherry Main HUB' : 'Branch Operations') %></small></span>
   </a>
-  <form action="/parcels" method="get" autocomplete="off"><input type="text" name="q" placeholder="Search LR no, name or mobile" aria-label="Search parcels"></form>
-  <a class="btn amber" href="/booking">Bookings</a>
+  <form action="/parcels" method="get" autocomplete="off"><input type="text" name="q" placeholder="Search LR no, name or mobile..." aria-label="Search parcels"></form>
+  <a class="btn emerald" href="/booking/new"><span class="plus-ico">+</span> Book Parcel</a>
   <span class="who">
     <span class="av"><%= user.name.charAt(0).toUpperCase() %></span>
     <span>
@@ -40,10 +40,10 @@
         <a href="/" class="<%= active==='dashboard'?'on':'' %>">Dashboard</a>
       <% } %>
       <% if (canUseAdmin) { %>
-        <a href="/admin" class="adm-link <%= active==='admin'?'on':'' %>">Admin Dashboard</a>
+        <a href="/admin" class="<%= active==='admin'?'on':'' %>">Admin Dashboard</a>
       <% } %>
       <% if (canUseHub) { %>
-        <a href="/hub" class="hub-link <%= active==='hub'?'on':'' %>">HUB Control</a>
+        <a href="/hub" class="<%= active==='hub'?'on':'' %>">HUB Control</a>
       <% } %>
       <a href="/trips" class="<%= active==='trips'?'on':'' %>">Trips</a>
       <a href="/parcels?view=all" class="<%= (active==='parcels' && (!curView || curView==='all'))?'on':'' %>">All Parcels</a>
@@ -71,7 +71,7 @@
       </details>
 
       <details class="nav-dd" <%= isOpsActive ? 'open' : '' %>>
-        <summary class="<%= isOpsActive ? 'grp-on' : '' %>">Operations &amp; Accounts</summary>
+        <summary class="<%= isOpsActive ? 'grp-on' : '' %>">Accounts &amp; Operators</summary>
         <div class="nav-sub">
           <a href="/ledger" class="<%= active==='accounts'?'on':'' %>">Daily Ledger</a>
           <% if (canUseHub && !user.is_admin) { %>
@@ -82,7 +82,7 @@
           <% } else if (!user.is_admin) { %>
             <a href="/pay-to-hub" class="<%= active==='pay_hub'?'on':'' %>">Verify Branch Payments</a>
           <% } %>
-          <% if (canUseHub) { %><a href="/settings/charges" class="<%= active==='charge_settings'?'on':'' %>">Charge Settings</a><% } %>
+          <% if (canUseHub) { %><a href="/settings/charges" class="<%= active==='charge_settings'?'on':'' %>">Charge &amp; Risk Controls</a><% } %>
           <a href="/reports" class="<%= active==='reports'?'on':'' %>">Monthly Report</a>
           <a href="/contacts" class="<%= active==='contacts'?'on':'' %>">Contacts</a>
           <a href="/vehicles" class="<%= active==='vehicles'?'on':'' %>">Vehicles</a>

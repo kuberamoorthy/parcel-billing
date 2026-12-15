@@ -1,16 +1,12 @@
 <%- include('header', {title:'Contacts'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:16px">
+<div class="page-head">
   <div>
-    <h1 style="margin-bottom:2px">Contacts</h1>
-    <a class="btn line small dl-btn" href="/export/contacts.xlsx">Download Excel</a>
-    <p class="muted" style="margin:0">Quick-select senders and receivers while booking parcels</p>
+    <h1>Contacts</h1>
+    <p class="sub">Quick-select senders and receivers while booking parcels</p>
   </div>
   <div class="row">
-    <form method="get" action="/contacts" class="row">
-      <input type="text" name="q" value="<%= search %>" placeholder="Search name, mobile, GSTIN" style="width:220px">
-      <button class="line small">Search</button>
-    </form>
-    <button type="button" id="toggleCon">Add Contact</button>
+    <a class="btn line" href="/export/contacts.xlsx?<%= search ? 'q=' + encodeURIComponent(search) : '' %><%= dateMode==='range' ? '&from=' + dateFrom + '&to=' + dateTo : '' %>">Download Excel</a>
+    <button type="button" class="btn emerald" id="toggleCon"><span class="plus-ico">+</span> Add Contact</button>
   </div>
 </div>
 
@@ -18,11 +14,14 @@
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
 
 <div id="addConBox" class="modal-card <%= (!error && contacts.length) ? 'hidden' : '' %>">
-  <div class="row" style="justify-content:space-between;margin-bottom:10px">
+  <div class="row" style="justify-content:space-between;margin-bottom:12px">
     <h2 style="margin:0">New Contact</h2>
-    <button type="button" class="line small" id="closeCon">Close</button>
+    <div class="row">
+      <button type="submit" form="conForm" class="btn emerald small">Save Contact</button>
+      <button type="button" class="line small" id="closeCon">Close</button>
+    </div>
   </div>
-  <form method="post" action="/contacts">
+  <form method="post" action="/contacts" id="conForm">
     <div class="grid g3">
       <div><label for="cn">Customer / Party Name *</label><input id="cn" type="text" name="name" placeholder="Full name or business" required></div>
       <div><label for="cm">Mobile</label><input id="cm" type="text" name="mobile" inputmode="tel" placeholder="10-digit mobile"></div>
@@ -46,13 +45,20 @@
       <div><label for="ca">Address</label><input id="ca" type="text" name="address" placeholder="Street / landmark"></div>
       <div><label for="cnt">Notes</label><input id="cnt" type="text" name="notes" placeholder="Optional remarks"></div>
     </div>
-    <p style="margin:14px 0 0"><button>Save Contact</button></p>
   </form>
 </div>
 
+<form method="get" action="/contacts" class="filter-bar" role="search">
+  <div class="fld grow"><label for="cn_q">Search</label><input id="cn_q" type="text" name="q" value="<%= search %>" placeholder="Name, mobile, GSTIN or city"></div>
+  <div class="fld"><label for="cn_from">From date</label><input id="cn_from" type="date" name="from" value="<%= dateFrom || '' %>"></div>
+  <div class="fld"><label for="cn_to">To date</label><input id="cn_to" type="date" name="to" value="<%= dateTo || '' %>"></div>
+  <button class="indigo" type="submit">Search</button>
+  <a class="btn line" href="/contacts">Reset</a>
+</form>
+
 <div class="panel" style="overflow-x:auto">
   <h2><span>Saved Contacts (<%= contacts.length %>)</span></h2>
-  <% if (!contacts.length) { %><p class="muted">No contacts found. Click <strong>Add Contact</strong> to add a sender or receiver.</p><% } else { %>
+  <% if (!contacts.length) { %><p class="muted" style="margin:0">No contacts found. Click <strong>+ Add Contact</strong> above to add one.</p><% } else { %>
   <table>
     <thead><tr><th>Name</th><th>Type</th><th>Mobile</th><th>GSTIN</th><th>City / Address</th><th>Branch</th><th></th></tr></thead>
     <tbody>
@@ -84,4 +90,3 @@
 })();
 </script>
 <%- include('footer') %>
-

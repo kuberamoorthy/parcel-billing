@@ -1,242 +1,223 @@
-<%- include('header', {title:'Invoice ' + p.lr_no}) %>
+<%- include('header', {title:'Parcel Overview · ' + p.lr_no}) %>
+<%
+  const isDoor = p.delivery_mode === 'DOOR' || (!p.delivery_mode && Number(p.door_delivery) > 0);
+  const showHandling = Number(cfg.handling_on) === 1 || Number(p.handling) > 0;
+  const showRisk = Number(cfg.risk_on) === 1 || Number(p.risk) > 0;
+  const totalQty = items.reduce((s, i) => s + Number(i.qty || 0), 0);
+  const totalWt = items.reduce((s, i) => s + Number(i.weight || 0), 0);
+  const chargeRows = [
+    ['Freight Charges', p.freight, true],
+    ['Loading Charges', p.loading, Number(cfg.loading_on) === 1 || Number(p.loading) > 0],
+    ['Unloading Charges', p.unloading, Number(cfg.unloading_on) === 1 || Number(p.unloading) > 0],
+    ['Handling Charges', p.handling, showHandling],
+    ['Door Pickup Charges', p.door_pickup, Number(cfg.door_pickup_on) === 1 || Number(p.door_pickup) > 0],
+    ['Door Delivery Charges', p.door_delivery, isDoor || Number(p.door_delivery) > 0],
+    ['Document Charges', p.document, Number(cfg.document_on) === 1 || Number(p.document) > 0],
+    ['Risk Cover Charges', p.risk, showRisk],
+    ['OD / ODA Charges', p.oda, Number(cfg.oda_on) === 1 || Number(p.oda) > 0],
+    ['Demurrage Charges', p.demurrage, Number(p.demurrage) > 0],
+  ];
+%>
 <% if (error) { %><div class="err noprint" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok noprint" role="status"><%= ok %></div><% } %>
-<% if (isNew) { %><div class="ok noprint">Parcel booked successfully. Consignment LR <strong><%= p.lr_no %></strong> is ready to print.</div><% } %>
+<% if (isNew) { %><div class="ok noprint">Parcel booked successfully. Consignment LR <strong><%= p.lr_no %></strong> is ready below for Print Preview &amp; Printing.</div><% } %>
 
-<div class="row noprint" style="justify-content:space-between;margin-bottom:14px">
-  <div class="row">
-    <button onclick="window.print()">Print Invoice</button>
-    <a class="btn line" href="/booking">Bookings</a>
-    <a class="btn amber" href="/booking/new">New Booking</a>
-    <a class="btn line" href="/parcels?view=all">All Parcels</a>
-    <% if (user.is_hub || user.is_admin) { %><a class="btn line" href="/hub">HUB Control</a><% } %>
+<div class="page-head noprint">
+  <div>
+    <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <a href="/booking" class="btn line small" style="padding:4px 9px">&larr;</a>
+      <span>Parcel Overview</span>
+      <span class="tag <%= p.status %>"><%= p.status === 'DELIVERED' && Number(p.delivery_verified) ? 'Full Delivery' : p.status.replace('_',' ') %></span>
+      <span class="tag <%= p.payment_type %>"><%= p.payment_type.replace('_',' ') %></span>
+      <span class="tag BOOKED"><%= isDoor ? 'Door Delivery' : 'Godown Delivery' %></span>
+    </h1>
+    <p class="sub">LR# <strong><%= p.lr_no %></strong> · Booked <%= p.booking_date.slice(0,16) %></p>
   </div>
   <div class="row" style="align-items:flex-start">
+    <a class="btn emerald" href="/booking/new"><span class="plus-ico">+</span> Book Parcel</a>
+    <button type="button" class="btn indigo" onclick="window.print()">Print LR</button>
     <% if ((p.from_branch_id === user.branch_id || user.is_hub || user.is_admin) && p.status === 'BOOKED') { %>
-      <form method="post" action="/parcel/<%= p.id %>/load"><button class="small line">Mark Loaded</button></form>
+      <form method="post" action="/parcel/<%= p.id %>/load"><button class="line">Mark Loaded</button></form>
     <% } %>
     <% if ((p.to_branch_id === user.branch_id || user.is_hub || user.is_admin) && ['BOOKED','IN_TRANSIT','HUB_TRANSFER'].includes(p.status)) { %>
       <details class="act">
-        <summary class="btn small teal">Receive Parcel</summary>
+        <summary class="btn emerald">Receive Parcel</summary>
         <form method="post" action="/parcel/<%= p.id %>/receive" class="act-form">
+          <button class="emerald small" style="margin-bottom:8px">Save Receive</button>
           <label>Vehicle number *</label>
-          <input type="text" name="vehicle_no" maxlength="20" placeholder="TN 68 AB 1234" required>
+          <input type="text" name="vehicle_no" maxlength="20" placeholder="PY 01 AB 1234" required>
           <label>Date and time *</label>
           <input type="datetime-local" name="received_at" data-now="datetime" required>
           <label class="chk"><input type="checkbox" name="confirm_checked" value="1" required> Material checked and received</label>
-          <button class="small teal">Receive parcel</button>
         </form>
       </details>
     <% } %>
     <% if ((p.to_branch_id === user.branch_id && p.status === 'RECEIVED') || ((user.is_hub || user.is_admin) && p.status !== 'DELIVERED' && p.status !== 'CANCELLED')) { %>
       <details class="act">
-        <summary class="btn small teal">Deliver<%= p.payment_type==='TO_PAY' ? ' ₹'+fmt(p.net_amount) : '' %></summary>
+        <summary class="btn emerald">Deliver<%= p.payment_type==='TO_PAY' ? ' ₹'+fmt(p.net_amount) : '' %></summary>
         <form method="post" action="/parcel/<%= p.id %>/deliver" class="act-form">
+          <button class="emerald small" style="margin-bottom:8px">Save Delivery</button>
           <label>Customer phone number *</label>
           <input type="text" name="delivery_phone" inputmode="tel" maxlength="15" value="<%= p.receiver_mobile || '' %>" required>
           <label>Delivery date *</label>
           <input type="date" name="delivery_date" data-now="date" required>
           <label>Demurrage (₹)</label>
           <input type="number" step="0.01" min="0" name="demurrage" placeholder="0">
-          <button class="small teal">Confirm delivery</button>
         </form>
       </details>
     <% } %>
+    <% if ((user.is_hub || user.is_admin) && p.status === 'DELIVERED' && p.delivery_phone && !Number(p.delivery_verified)) { %>
+      <form method="post" action="/parcel/<%= p.id %>/verify-delivery"><button class="btn indigo">Verify Full Delivery</button></form>
+    <% } %>
     <% if ((p.from_branch_id === user.branch_id || user.is_hub || user.is_admin) && p.status !== 'CANCELLED') { %>
       <form method="post" action="/parcel/<%= p.id %>/cancel" class="row" style="gap:4px" data-confirm="Cancel <%= p.lr_no %> and post cancellation entries to the ledger?" onsubmit="return confirm(this.dataset.confirm)">
-        <input type="text" name="reason" placeholder="Cancel reason" style="width:120px;padding:5px 8px;font-size:12.5px">
-        <button class="small" style="background:var(--red)">Cancel LR</button>
+        <input type="text" name="reason" placeholder="Cancel reason" style="width:120px;min-height:33px;padding:4px 8px;font-size:12px">
+        <button class="danger small">Cancel LR</button>
       </form>
     <% } %>
   </div>
 </div>
 
 <% if (p.status !== 'DELIVERED' && p.status !== 'HUB_TRANSFER' && p.status !== 'CANCELLED') { %>
-<div class="panel noprint" style="padding:12px 16px;margin-bottom:14px">
+<div class="panel noprint" style="padding:10px 16px;margin-bottom:14px">
   <form method="post" action="/parcel/<%= p.id %>/transfer-hub" class="row">
-    <strong style="font-size:13px;color:var(--amber)">Cannot deliver at branch?</strong>
-    <input type="text" name="reason" placeholder="Reason for transferring to Pondicherry HUB (e.g. Customer unreachable / out of area)" style="flex:1;min-width:220px" required>
-    <button class="small warn">Transfer to HUB</button>
+    <strong style="font-size:13px;color:var(--brand)">Cannot deliver at branch?</strong>
+    <input type="text" name="reason" placeholder="Reason for transferring to Pondicherry HUB" style="flex:1;min-width:220px" required>
+    <button class="warn small">Transfer to HUB</button>
   </form>
 </div>
 <% } %>
 
-<% const isDoor = p.delivery_mode === 'DOOR' || (!p.delivery_mode && Number(p.door_delivery) > 0); %>
-<div class="pdf-bill-wrap">
-  <div class="pdf-bill">
-    <div class="pb-row3">
-      <div class="pb-cell pb-title-box">
-        <div class="pb-doc-title">CONSIGNMENT NOTE</div>
-        <div class="pb-doc-sub">Lorry Receipt (LR) Copy</div>
-        <div class="pb-doc-meta">Origin: <strong><%= p.from_name %> (<%= p.from_code %>)</strong></div>
-        <div class="pb-doc-meta">Dest: <strong><%= p.to_name %> (<%= p.to_code %>)</strong></div>
+<div class="ov-grid noprint">
+  <div class="panel">
+    <h2><span>Parcel Summary</span></h2>
+    <div class="ov-kv">
+      <div><small>LR Number</small><strong><%= p.lr_no %></strong></div>
+      <div><small>Booking Date</small><strong><%= p.booking_date.slice(0,16) %></strong></div>
+      <div><small>Origin</small><strong><%= p.from_name %> (<%= p.from_code %>)</strong></div>
+      <div><small>Destination</small><strong><%= p.to_name %> (<%= p.to_code %>)</strong></div>
+      <div><small>From (Consignor)</small><strong><%= p.sender_name %></strong><br><span class="muted"><%= p.sender_mobile || '—' %><% if (p.sender_gstin) { %> · <%= p.sender_gstin %><% } %></span></div>
+      <div><small>To (Consignee)</small><strong><%= p.receiver_name %></strong><br><span class="muted"><%= p.receiver_mobile || '—' %><% if (p.receiver_gstin) { %> · <%= p.receiver_gstin %><% } %></span></div>
+      <div><small>Current Stage</small><span class="tag <%= p.status %>"><%= p.status.replace('_',' ') %></span></div>
+      <div><small>Booked By</small><strong><%= p.booked_by %></strong></div>
+      <div><small>Reference / E-Way</small><strong><%= p.reference_no || '—' %></strong><% if (p.eway_bill) { %> / <strong><%= p.eway_bill %></strong><% } %></div>
+      <div><small>Vehicle / Trip</small><strong><%= p.receive_vehicle_no || p.vehicle_no || '—' %></strong><% if (p.trip_no) { %> <span class="muted">(<%= p.trip_no %>)</span><% } %></div>
+      <div style="grid-column:1/-1"><small>Invoice Info</small>
+        <strong><%= p.invoice_no ? 'Inv #' + p.invoice_no : 'No Invoice #' %></strong>
+        <% if (Number(p.invoice_amount) > 0) { %> · <strong>₹ <%= fmt(p.invoice_amount) %></strong><% } %>
+        <% if (p.invoice_details) { %> · <span class="muted"><%= p.invoice_details %></span><% } %>
       </div>
-      <div class="pb-cell pb-lr-box">
-        <div class="pb-small-b">SAC CODE: 996511</div>
-        <div class="pb-lr-num">LR No. <%= p.lr_no %></div>
-        <div class="pb-small">Date: <strong><%= p.booking_date.slice(0,16) %></strong></div>
-      </div>
-      <div class="pb-cell pb-pay-box">
-        <div class="pb-pay-top"><%= p.payment_type.replace('_', ' ') %></div>
-        <div class="pb-pay-bot"><%= isDoor ? 'Door Delivery' : 'Godown Delivery' %></div>
-      </div>
-    </div>
-
-    <% if (p.transferred_to_hub || p.status === 'CANCELLED') { %>
-    <div class="pb-notice <%= p.status === 'CANCELLED' ? 'is-cancel' : '' %>">
-      <% if (p.status === 'CANCELLED') { %>
-        <strong>CANCELLED CONSIGNMENT</strong><% if (p.cancel_reason) { %> · Reason: <%= p.cancel_reason %><% } %>
-      <% } else { %>
-        <strong>HUB TRANSFER</strong> · Managed by Pondicherry HUB<% if (p.hub_transfer_reason) { %> · <%= p.hub_transfer_reason %><% } %>
+      <% if (p.remarks) { %>
+      <div style="grid-column:1/-1"><small>Notes / Extra Details</small><span><%= p.remarks %></span></div>
       <% } %>
     </div>
-    <% } %>
+  </div>
 
-    <div class="pb-row2 pb-subhead">
-      <div class="pb-cell">From: <strong><%= p.from_name %> (<%= p.from_code %>)</strong></div>
-      <div class="pb-cell">To: <strong><%= p.to_name %> (<%= p.to_code %>)</strong></div>
-    </div>
-    <div class="pb-row2 pb-addr">
-      <div class="pb-cell">
-        Booking Staff: <strong><%= p.booked_by %></strong>
-        <% if (p.reference_no) { %> &nbsp;|&nbsp; Ref No: <strong><%= p.reference_no %></strong><% } %>
-      </div>
-      <div class="pb-cell">
-        <% if (p.trip_no) { %>Trip: <strong><%= p.trip_no %></strong> (<%= p.vehicle_no %>)<% } else { %>Status: <strong><%= p.status.replace('_', ' ') %></strong><% } %>
-        <% if (p.delivered_at) { %> &nbsp;|&nbsp; Delivered: <strong><%= p.delivered_at.slice(0,16) %></strong><% } %>
-      </div>
-    </div>
+  <div class="panel">
+    <h2>
+      <span>Charges Summary</span>
+      <span class="tag <%= p.payment_type === 'PAID' ? 'PAID' : (p.payment_type === 'TO_PAY' ? 'TO_PAY' : p.payment_type) %>"><%= p.payment_type === 'PAID' ? 'Paid' : (p.payment_type === 'TO_PAY' ? 'Payment Pending' : p.payment_type) %></span>
+    </h2>
+    <table class="chg-list">
+      <% chargeRows.forEach(function(r){ if (r[2]) { %>
+        <tr><td><%= r[0] %></td><td class="r"><strong><%= fmt(r[1]) %></strong></td></tr>
+      <% } }) %>
+      <tr><td>GST</td><td class="r"><strong><%= fmt(p.gst) %></strong></td></tr>
+      <tr><td>Round Off Amount</td><td class="r"><strong><%= fmt(p.round_off) %></strong></td></tr>
+      <tr class="net-row"><td>Net Amount</td><td class="r">₹ <%= fmt(p.net_amount) %></td></tr>
+      <tr><td>Amount Paid</td><td class="r teal-t"><strong>₹ <%= fmt(p.payment_type === 'PAID' || p.status === 'DELIVERED' ? p.net_amount : 0) %></strong></td></tr>
+      <tr><td>Balance Amount</td><td class="r <%= (p.payment_type !== 'PAID' && p.payment_type !== 'FREE' && p.status !== 'DELIVERED') ? 'red-t' : '' %>"><strong>₹ <%= fmt(p.payment_type === 'PAID' || p.payment_type === 'FREE' || p.status === 'DELIVERED' ? 0 : p.net_amount) %></strong></td></tr>
+    </table>
+  </div>
 
-    <div class="pb-row2 pb-parties">
-      <div class="pb-cell">
-        <div class="pb-party-nm">Consignor: <strong><%= p.sender_name %></strong></div>
-        <div>Contact #: <strong><%= p.sender_mobile || '—' %></strong> &nbsp;&nbsp; GST: <strong><%= p.sender_gstin || '—' %></strong></div>
+  <div class="panel">
+    <h2>
+      <div class="row" style="gap:6px">
+        <button type="button" class="small indigo" id="tabHistBtn">History (<%= history.length %>)</button>
+        <button type="button" class="small line" id="tabNoteBtn">Notes (<%= notes.length %>)</button>
       </div>
-      <div class="pb-cell">
-        <div class="pb-party-nm">Consignee: <strong><%= p.receiver_name %></strong></div>
-        <div>Contact #: <strong><%= p.receiver_mobile || '—' %></strong> &nbsp;&nbsp; GST: <strong><%= p.receiver_gstin || '—' %></strong></div>
-      </div>
-    </div>
-
-    <div class="pb-row2 pb-docs">
-      <div class="pb-cell">Eway Bill No. : <strong><%= p.eway_bill || '—' %></strong></div>
-      <div class="pb-cell">
-        Invoice No : <strong><%= p.invoice_no || '—' %></strong>
-        <% if (Number(p.invoice_amount) > 0) { %> &nbsp;|&nbsp; Inv Amt: <strong>₹ <%= fmt(p.invoice_amount) %></strong><% } %>
-        <% if (p.invoice_details) { %> &nbsp;|&nbsp; <%= p.invoice_details %><% } %>
-      </div>
-    </div>
-
-    <div class="pb-body-split">
-      <div class="pb-items-wrap">
-        <table class="pb-items-tbl">
-          <thead>
-            <tr>
-              <th>Article</th>
-              <th>Article Description</th>
-              <th class="r">Wt</th>
-              <th class="r">Qty</th>
-              <th class="r">Rate</th>
-              <th class="r">Approx. Value</th>
-              <th class="r">Freight</th>
-            </tr>
-          </thead>
-          <tbody>
-            <% items.forEach(function(i){ %>
-            <tr>
-              <td><strong><%= i.article || 'Parcel' %></strong></td>
-              <td><%= i.description || i.price_based %></td>
-              <td class="r"><%= Number(i.weight) > 0 ? fmt(i.weight) + ' kg' : '—' %></td>
-              <td class="r"><%= i.qty %></td>
-              <td class="r"><%= fmt(i.unit_price) %></td>
-              <td class="r"><%= fmt(i.item_value) %></td>
-              <td class="r"><strong><%= fmt(i.freight_amount) %></strong></td>
-            </tr>
-            <% }) %>
-          </tbody>
-        </table>
-      </div>
-      <div class="pb-sum-wrap">
-        <table class="pb-sum-tbl">
-          <% [
-            ['Freight', p.freight],
-            ['Loading', p.loading],
-            ['Unloading', p.unloading],
-            ['Handling', p.handling],
-            ['OD / ODA', p.oda],
-            ['Document', p.document],
-            ['Risk', p.risk],
-            ['Door Pickup', p.door_pickup],
-            ['Door Delivery', p.door_delivery],
-            ['Demurrage', p.demurrage]
-          ].forEach(function(r){ if (Number(r[1]) > 0) { %>
-            <tr><td><%= r[0] %></td><td class="r"><%= fmt(r[1]) %></td></tr>
-          <% } }) %>
-          <% if (Number(p.round_off) !== 0) { %>
-            <tr><td>Round Off</td><td class="r"><%= fmt(p.round_off) %></td></tr>
-          <% } %>
-          <tr class="pb-sum-strong"><td>Amount</td><td class="r"><%= fmt(p.sub_total) %></td></tr>
-          <tr><td>GST<%= gstPct > 0 ? ' @' + gstPct + '%' : '@5%' %></td><td class="r"><%= Number(p.gst) > 0 ? fmt(p.gst) : 'RCM' %></td></tr>
-          <tr class="pb-sum-total"><td>Total</td><td class="r">₹ <%= fmt(p.net_amount) %></td></tr>
-          <tr><td colspan="2" class="pb-incl">Inclusive of all</td></tr>
-        </table>
+    </h2>
+    <div id="tabHistPane">
+      <div class="timeline">
+        <% history.forEach(function(h){ %>
+          <div class="tl-item <%= h.cls %>">
+            <div class="tl-title"><%= h.stage %> · <span class="muted" style="font-weight:500"><%= String(h.at).slice(0,16) %></span></div>
+            <div><%= h.title %></div>
+            <% if (h.detail) { %><div class="tl-meta"><%= h.detail %></div><% } %>
+          </div>
+        <% }) %>
       </div>
     </div>
-
-    <div class="pb-footer-split">
-      <div class="pb-terms">
-        <div><strong>In Words:</strong> <%= netInWords %></div>
-        <div>GST by Consignor / Consignee on RCM basis for Registered Customers where applicable.</div>
-        <div>Agreed to deliver without producing Original LR. Parcel booked subject to standard carrier terms.</div>
-        <% if (p.remarks) { %><div><strong>Remarks:</strong> <%= p.remarks %></div><% } %>
-      </div>
-      <div class="pb-sign">
-        <div class="pb-sign-top"></div>
-        <div class="pb-sign-lbl">Seal / Sign</div>
-      </div>
-    </div>
-
-    <div class="pb-bottom-bar">
-      Route: <%= p.from_name %> (<%= p.from_code %>) → <%= p.to_name %> (<%= p.to_code %>) &nbsp;|&nbsp; Status: <%= p.status.replace('_', ' ') %> &nbsp;|&nbsp; Mode: <%= isDoor ? 'Door Delivery' : 'Godown Delivery' %>
+    <div id="tabNotePane" class="hidden">
+      <form method="post" action="/parcel/<%= p.id %>/notes" style="margin-bottom:12px">
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <label for="pn_in" style="margin:0">Add Parcel Note</label>
+          <button type="submit" class="btn emerald small">Save Note</button>
+        </div>
+        <input id="pn_in" type="text" name="note_text" maxlength="255" placeholder="Write delivery / customer / dispatch note..." required>
+      </form>
+      <% if (!notes.length) { %><p class="muted" style="margin:0">No notes added yet.</p><% } else { %>
+        <div class="timeline">
+          <% notes.forEach(function(n){ %>
+            <div class="tl-item">
+              <div class="tl-title"><%= n.author_name || 'User' %> · <span class="muted" style="font-weight:500"><%= String(n.created_at).slice(0,16) %></span></div>
+              <div><%= n.note_text %></div>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
     </div>
   </div>
 </div>
 
-<div class="noprint" style="max-width:980px;margin:16px auto 0">
-  <div class="panel">
-    <h2><span>Receiving &amp; Delivery Record</span></h2>
-    <div class="list-summary-bar dl" style="margin:0">
-      <div><small>Status</small><b><%= p.status === 'DELIVERED' ? (Number(p.delivery_verified) === 1 ? 'Full Delivery' : 'Delivered, awaiting hub check') : p.status.replace('_', ' ') %></b></div>
-      <div><small>Received in vehicle</small><b><%= p.receive_vehicle_no || '—' %></b></div>
-      <div><small>Received on</small><b><%= p.received_at ? p.received_at.slice(0,16) : '—' %></b></div>
-      <div><small>Delivered to (phone)</small><b><%= p.delivery_phone || '—' %></b></div>
-      <div><small>Delivery date</small><b><%= p.delivery_date ? String(p.delivery_date).slice(0,10) : '—' %></b></div>
-    </div>
-    <% if ((user.is_hub || user.is_admin) && p.status === 'DELIVERED' && p.delivery_phone && !Number(p.delivery_verified)) { %>
-      <form method="post" action="/parcel/<%= p.id %>/verify-delivery" style="margin-top:12px"><button class="amber">Verify delivery (Full Delivery)</button></form>
-    <% } %>
-  </div>
+<div class="panel noprint" style="overflow-x:auto">
+  <h2><span>Consignment Items (<%= items.length %> item · <%= totalQty %> qty · <%= fmt(totalWt) %> kg)</span></h2>
+  <table>
+    <thead><tr><th>#</th><th>Article</th><th>Description</th><th>Price Based On</th><th class="r">Item Value</th><th class="r">Weight</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Freight Charge</th></tr></thead>
+    <tbody>
+    <% items.forEach(function(i, idx){ %>
+      <tr>
+        <td><%= idx + 1 %></td>
+        <td><strong><%= i.article || 'Parcel' %></strong></td>
+        <td class="muted"><%= i.description || '—' %></td>
+        <td><%= i.price_based %></td>
+        <td class="r"><%= fmt(i.item_value) %></td>
+        <td class="r"><%= Number(i.weight) > 0 ? fmt(i.weight) + ' kg' : '—' %></td>
+        <td class="r"><%= i.qty %></td>
+        <td class="r"><%= fmt(i.unit_price) %></td>
+        <td class="r"><strong>₹ <%= fmt(i.freight_amount) %></strong></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
 
-
-  <div class="panel">
-    <h2><span>Booking Attachments</span><span class="muted" style="font-weight:400;font-size:12px"><%= attachments.length %> file(s)</span></h2>
+<div class="grid g2 noprint" style="margin-bottom:16px">
+  <div class="panel" style="margin-bottom:0">
+    <h2>
+      <span>Attached Documents (<%= attachments.length %>)</span>
+      <button type="submit" form="attForm" class="btn emerald small">Save Attachment</button>
+    </h2>
     <% if (!attachments.length) { %><p class="muted" style="margin:0 0 10px">No supporting files attached yet.</p><% } else { %>
     <ul class="att-list">
       <% attachments.forEach(function(a){ %>
-        <li><a href="/parcel/<%= p.id %>/attachment/<%= a.id %>" target="_blank" rel="noopener"><%= a.mime === 'application/pdf' ? 'PDF' : 'Photo' %> · <%= a.file_name %></a> <span class="muted"><%= Math.max(1, Math.round(a.size_bytes / 1024)) %> KB</span></li>
+        <li>
+          <a href="/parcel/<%= p.id %>/attachment/<%= a.id %>" target="_blank" rel="noopener"><%= a.mime === 'application/pdf' ? 'PDF' : 'Photo' %> · <%= a.file_name %></a>
+          <span class="muted"><%= Math.max(1, Math.round(a.size_bytes / 1024)) %> KB</span>
+        </li>
       <% }) %>
     </ul>
     <% } %>
-    <form method="post" action="/parcel/<%= p.id %>/attachments">
+    <form method="post" action="/parcel/<%= p.id %>/attachments" id="attForm">
       <%- include('attach_input', { uid: 'bill' }) %>
-      <p style="margin:10px 0 0"><button class="small teal" type="submit">Attach selected files</button></p>
     </form>
   </div>
+
   <% if (distribution && distribution.rows.length) { %>
-  <div class="panel" style="overflow-x:auto">
-    <h2><span>Article-wise Commission Distribution (from Freight)</span></h2>
+  <div class="panel" style="overflow-x:auto;margin-bottom:0">
+    <h2><span>Article Commission Distribution</span></h2>
     <table>
-      <thead><tr><th>Article</th><th class="r">Freight</th><th class="r">Booking commission<br><span class="muted" style="font-weight:400"><%= p.from_name %> @ <%= distribution.bookPct %>%</span></th><th class="r">Delivery commission<br><span class="muted" style="font-weight:400"><%= distribution.deliverName %> @ <%= distribution.deliverPct %>%</span></th><th class="r">Company share</th></tr></thead>
+      <thead><tr><th>Article</th><th class="r">Freight</th><th class="r"><%= p.from_name %> (<%= distribution.bookPct %>%)</th><th class="r"><%= distribution.deliverName %> (<%= distribution.deliverPct %>%)</th><th class="r">Company</th></tr></thead>
       <tbody>
       <% distribution.rows.forEach(function(r){ %>
         <tr><td><%= r.article || '—' %></td><td class="r"><%= fmt(r.freight) %></td><td class="r"><%= fmt(r.book) %></td><td class="r"><%= fmt(r.deliver) %></td><td class="r"><%= fmt(r.company) %></td></tr>
@@ -244,16 +225,153 @@
       <tr><td><strong>Total</strong></td><td class="r"><strong><%= fmt(distribution.total.freight) %></strong></td><td class="r"><strong><%= fmt(distribution.total.book) %></strong></td><td class="r"><strong><%= fmt(distribution.total.deliver) %></strong></td><td class="r"><strong><%= fmt(distribution.total.company) %></strong></td></tr>
       </tbody>
     </table>
-    <p class="muted" style="margin:8px 0 0;font-size:12.5px">Booking commission goes to the branch that booked the parcel. Delivery commission goes to the branch that delivers it. Both are calculated on freight charges only.</p>
   </div>
   <% } %>
 </div>
+
+<div class="sec-title noprint" style="justify-content:space-between">
+  <span>Printable LR Bill Preview (Exact 1:1 Print Layout · Half A4)</span>
+  <button type="button" class="btn indigo small" onclick="window.print()">Print This Bill</button>
+</div>
+
+<div class="bill-stage">
+  <div class="pdf-bill-wrap">
+    <div class="pdf-bill">
+      <div class="pb-row3">
+        <div class="pb-cell pb-title-box">
+          <div class="pb-doc-title">CONSIGNMENT NOTE</div>
+          <div class="pb-doc-sub">Lorry Receipt (LR) Copy</div>
+          <div class="pb-doc-meta">Origin: <strong><%= p.from_name %> (<%= p.from_code %>)</strong></div>
+          <div class="pb-doc-meta">Dest: <strong><%= p.to_name %> (<%= p.to_code %>)</strong></div>
+        </div>
+        <div class="pb-cell pb-lr-box">
+          <div class="pb-small-b">SAC CODE: 996511</div>
+          <div class="pb-lr-num">LR No. <%= p.lr_no %></div>
+          <div class="pb-small">Date: <strong><%= p.booking_date.slice(0,16) %></strong></div>
+        </div>
+        <div class="pb-cell pb-pay-box">
+          <div class="pb-pay-top"><%= p.payment_type.replace('_', ' ') %></div>
+          <div class="pb-pay-bot"><%= isDoor ? 'Door Delivery' : 'Godown Delivery' %></div>
+        </div>
+      </div>
+
+      <% if (p.transferred_to_hub || p.status === 'CANCELLED') { %>
+      <div class="pb-notice <%= p.status === 'CANCELLED' ? 'is-cancel' : '' %>">
+        <% if (p.status === 'CANCELLED') { %>
+          <strong>CANCELLED CONSIGNMENT</strong><% if (p.cancel_reason) { %> · Reason: <%= p.cancel_reason %><% } %>
+        <% } else { %>
+          <strong>HUB TRANSFER</strong> · Managed by Pondicherry HUB<% if (p.hub_transfer_reason) { %> · <%= p.hub_transfer_reason %><% } %>
+        <% } %>
+      </div>
+      <% } %>
+
+      <div class="pb-row2 pb-subhead">
+        <div class="pb-cell">From: <strong><%= p.from_name %> (<%= p.from_code %>)</strong><% if (p.from_phone) { %> · Ph: <%= p.from_phone %><% } %></div>
+        <div class="pb-cell">To: <strong><%= p.to_name %> (<%= p.to_code %>)</strong><% if (p.to_phone) { %> · Ph: <%= p.to_phone %><% } %></div>
+      </div>
+      <div class="pb-row2 pb-addr">
+        <div class="pb-cell">Booked By: <strong><%= p.booked_by %></strong><% if (p.reference_no) { %> &nbsp;|&nbsp; Ref: <strong><%= p.reference_no %></strong><% } %></div>
+        <div class="pb-cell"><% if (p.trip_no) { %>Trip: <strong><%= p.trip_no %></strong> (<%= p.vehicle_no %>)<% } else { %>Status: <strong><%= p.status.replace('_', ' ') %></strong><% } %><% if (p.delivered_at) { %> &nbsp;|&nbsp; Delivered: <strong><%= p.delivered_at.slice(0,16) %></strong><% } %></div>
+      </div>
+
+      <div class="pb-row2">
+        <div class="pb-cell">
+          <div class="pb-party-nm">Consignor: <strong><%= p.sender_name %></strong></div>
+          <div>Contact #: <strong><%= p.sender_mobile || '—' %></strong> &nbsp; GST: <strong><%= p.sender_gstin || '—' %></strong></div>
+        </div>
+        <div class="pb-cell">
+          <div class="pb-party-nm">Consignee: <strong><%= p.receiver_name %></strong></div>
+          <div>Contact #: <strong><%= p.receiver_mobile || '—' %></strong> &nbsp; GST: <strong><%= p.receiver_gstin || '—' %></strong></div>
+        </div>
+      </div>
+
+      <div class="pb-row2 pb-docs">
+        <div class="pb-cell">Eway Bill No. : <strong><%= p.eway_bill || '—' %></strong></div>
+        <div class="pb-cell">
+          Invoice No : <strong><%= p.invoice_no || '—' %></strong>
+          <% if (Number(p.invoice_amount) > 0) { %> &nbsp;|&nbsp; Inv Amt: <strong>₹ <%= fmt(p.invoice_amount) %></strong><% } %>
+          <% if (p.invoice_details) { %> &nbsp;|&nbsp; <%= p.invoice_details %><% } %>
+        </div>
+      </div>
+
+      <div class="pb-body-split">
+        <div class="pb-items-wrap">
+          <table class="pb-items-tbl">
+            <thead>
+              <tr><th>Article</th><th>Description</th><th class="r">Wt</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Value</th><th class="r">Freight</th></tr>
+            </thead>
+            <tbody>
+              <% items.forEach(function(i){ %>
+              <tr>
+                <td><strong><%= i.article || 'Parcel' %></strong></td>
+                <td><%= i.description || i.price_based %></td>
+                <td class="r"><%= Number(i.weight) > 0 ? fmt(i.weight) + ' kg' : '—' %></td>
+                <td class="r"><%= i.qty %></td>
+                <td class="r"><%= fmt(i.unit_price) %></td>
+                <td class="r"><%= fmt(i.item_value) %></td>
+                <td class="r"><strong><%= fmt(i.freight_amount) %></strong></td>
+              </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+        <div class="pb-sum-wrap">
+          <table class="pb-sum-tbl">
+            <% [
+              ['Freight', p.freight, true],
+              ['Loading', p.loading, Number(p.loading) > 0],
+              ['Unloading', p.unloading, Number(p.unloading) > 0],
+              ['Handling', p.handling, Number(p.handling) > 0],
+              ['OD / ODA', p.oda, Number(p.oda) > 0],
+              ['Document', p.document, Number(p.document) > 0],
+              ['Risk', p.risk, Number(p.risk) > 0],
+              ['Door Pickup', p.door_pickup, Number(p.door_pickup) > 0],
+              ['Door Delivery', p.door_delivery, Number(p.door_delivery) > 0],
+              ['Demurrage', p.demurrage, Number(p.demurrage) > 0]
+            ].forEach(function(r){ if (r[2]) { %>
+              <tr><td><%= r[0] %></td><td class="r"><%= fmt(r[1]) %></td></tr>
+            <% } }) %>
+            <% if (Number(p.round_off) !== 0) { %><tr><td>Round Off</td><td class="r"><%= fmt(p.round_off) %></td></tr><% } %>
+            <tr class="pb-sum-strong"><td>Amount</td><td class="r"><%= fmt(p.sub_total) %></td></tr>
+            <tr><td>GST<%= Number(cfg.gst_pct) > 0 ? ' @' + cfg.gst_pct + '%' : '@5%' %></td><td class="r"><%= Number(p.gst) > 0 ? fmt(p.gst) : 'RCM' %></td></tr>
+            <tr class="pb-sum-total"><td>Total</td><td class="r">₹ <%= fmt(p.net_amount) %></td></tr>
+            <tr><td colspan="2" class="pb-incl">Inclusive of all</td></tr>
+          </table>
+        </div>
+      </div>
+
+      <div class="pb-footer-split">
+        <div class="pb-terms">
+          <div><strong>In Words:</strong> <%= netInWords %></div>
+          <div>GST by Consignor / Consignee on RCM basis for Registered Customers where applicable.</div>
+          <div>Agreed to deliver without producing Original LR. Parcel booked subject to standard carrier terms.</div>
+          <% if (p.remarks) { %><div><strong>Remarks:</strong> <%= p.remarks %></div><% } %>
+        </div>
+        <div class="pb-sign">
+          <div></div>
+          <div class="pb-sign-lbl">Seal / Sign</div>
+        </div>
+      </div>
+
+      <div class="pb-bottom-bar">
+        Route: <%= p.from_name %> (<%= p.from_code %>) → <%= p.to_name %> (<%= p.to_code %>) &nbsp;|&nbsp; Status: <%= p.status.replace('_', ' ') %> &nbsp;|&nbsp; Mode: <%= isDoor ? 'Door Delivery' : 'Godown Delivery' %>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script>
 (function(){
   var d = new Date(), p = function(n){ return String(n).padStart(2,'0'); };
   var date = d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate());
   var dt = date + 'T' + p(d.getHours()) + ':' + p(d.getMinutes());
   document.querySelectorAll('[data-now]').forEach(function(i){ i.value = i.dataset.now === 'date' ? date : dt; });
+  var hBtn = document.getElementById('tabHistBtn'), nBtn = document.getElementById('tabNoteBtn');
+  var hPane = document.getElementById('tabHistPane'), nPane = document.getElementById('tabNotePane');
+  if (hBtn && nBtn && hPane && nPane) {
+    hBtn.addEventListener('click', function(){ hPane.classList.remove('hidden'); nPane.classList.add('hidden'); hBtn.className='small indigo'; nBtn.className='small line'; });
+    nBtn.addEventListener('click', function(){ nPane.classList.remove('hidden'); hPane.classList.add('hidden'); nBtn.className='small indigo'; hBtn.className='small line'; });
+  }
 })();
 </script>
 <%- include('footer') %>

@@ -1,23 +1,46 @@
 <%- include('header', {title:'Trip ' + t.trip_no}) %>
-<div class="row" style="justify-content:space-between">
-  <h1>Trip <%= t.trip_no %> · <%= t.vehicle_no %></h1>
-  <div class="row noprint"><button class="line" onclick="window.print()">Print manifest</button>
-  <% if ((t.to_branch_id === user.branch_id || user.is_hub || user.is_admin) && t.status === 'DISPATCHED') { %>
-    <form method="post" action="/trips/<%= t.id %>/arrive"><button class="teal">Vehicle arrived – receive all parcels</button></form>
-  <% } %></div>
+<div class="page-head">
+  <div>
+    <h1>Trip <%= t.trip_no %> · <%= t.vehicle_no %></h1>
+    <p class="sub">Driver: <%= t.driver_name || '—' %> <%= t.driver_mobile || '' %> · Dispatched <%= t.dispatched_at.slice(0,16) %><% if (t.arrived_at) { %> · Arrived <%= t.arrived_at.slice(0,16) %><% } %></p>
+  </div>
+  <div class="row noprint">
+    <a class="btn line" href="/export/trip/<%= t.id %>.xlsx">Download Excel</a>
+    <button type="button" class="line" onclick="window.print()">Print Manifest</button>
+    <% if ((t.to_branch_id === user.branch_id || user.is_hub || user.is_admin) && t.status === 'DISPATCHED') { %>
+      <form method="post" action="/trips/<%= t.id %>/arrive"><button class="emerald">Mark Arrived &amp; Receive All</button></form>
+    <% } %>
+  </div>
 </div>
-<% if (isNew) { %><div class="ok noprint">Trip dispatched. These parcels are now marked as loaded and will show in <%= t.to_name %>'s incoming list.</div><% } %>
+
+<% if (isNew) { %><div class="ok noprint">Trip dispatched. Loaded parcels are now in transit to <%= t.to_name %>.</div><% } %>
+
 <div class="kpi">
   <div><small>Route</small><b><%= t.from_name %> → <%= t.to_name %></b></div>
-  <div><small>Status</small><b><span class="tag <%= t.status %>"><%= t.status %></span></b></div>
+  <div><small>Status</small><b><span class="pill <%= t.status === 'DISPATCHED' ? 'p-go' : 'p-done' %>"><%= t.status === 'DISPATCHED' ? 'In Progress' : 'Completed' %></span></b></div>
   <div><small>Parcels</small><b><%= parcels.length %></b></div>
   <div><small>Freight</small><b>₹ <%= fmt(tot.freight) %></b></div>
-  <div><small>To collect at destination</small><b>₹ <%= fmt(tot.topay) %></b></div>
+  <div><small>To collect at dest.</small><b>₹ <%= fmt(tot.topay) %></b></div>
   <div><small>Paid at booking</small><b>₹ <%= fmt(tot.paid) %></b></div>
 </div>
-<p class="muted">Driver: <%= t.driver_name || '—' %> <%= t.driver_mobile || '' %> · Dispatched <%= t.dispatched_at.slice(0,16) %><% if (t.arrived_at) { %> · Arrived <%= t.arrived_at.slice(0,16) %><% } %></p>
-<div class="panel" style="overflow-x:auto"><h2><span>Loaded Bookings (<%= parcels.length %>) · <%= t.from_name %> → <%= t.to_name %></span></h2>
-<table><thead><tr><th>LR no</th><th>Sender</th><th>Receiver</th><th>Delivery</th><th>Payment</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>
-<% parcels.forEach(function(p){ %><tr><td><a href="/parcel/<%= p.id %>"><strong><%= p.lr_no %></strong></a></td><td><%= p.sender_name %></td><td><%= p.receiver_name %></td><td class="muted"><%= p.delivery_mode === 'DOOR' ? 'Door' : 'Godown' %></td><td><span class="tag <%= p.payment_type %>"><%= p.payment_type.replace('_',' ') %></span></td><td class="r"><strong>₹ <%= fmt(p.net_amount) %></strong></td><td><span class="tag <%= p.status %>"><%= p.status.replace('_',' ') %></span></td></tr><% }) %>
-</tbody></table></div>
+
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Loaded Bookings (<%= parcels.length %>) · <%= t.from_name %> → <%= t.to_name %></span></h2>
+  <table>
+    <thead><tr><th>LR no</th><th>Sender</th><th>Receiver</th><th>Delivery</th><th>Payment</th><th class="r">Amount</th><th>Status</th></tr></thead>
+    <tbody>
+    <% parcels.forEach(function(p){ %>
+      <tr>
+        <td><a href="/parcel/<%= p.id %>"><strong><%= p.lr_no %></strong></a></td>
+        <td><%= p.sender_name %></td>
+        <td><%= p.receiver_name %></td>
+        <td class="muted"><%= p.delivery_mode === 'DOOR' ? 'Door' : 'Godown' %></td>
+        <td><span class="tag <%= p.payment_type %>"><%= p.payment_type.replace('_',' ') %></span></td>
+        <td class="r"><strong>₹ <%= fmt(p.net_amount) %></strong></td>
+        <td><span class="tag <%= p.status %>"><%= p.status.replace('_',' ') %></span></td>
+      </tr>
+    <% }) %>
+    </tbody>
+  </table>
+</div>
 <%- include('footer') %>

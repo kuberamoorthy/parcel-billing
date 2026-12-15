@@ -270,3 +270,26 @@ CREATE TABLE IF NOT EXISTS hub_commission_payments (
   FOREIGN KEY (branch_id) REFERENCES branches(id),
   FOREIGN KEY (submitted_by) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS parcel_attachments (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  parcel_id INT NOT NULL,
+  file_name VARCHAR(150) NOT NULL,
+  mime VARCHAR(80) NOT NULL,
+  size_bytes INT NOT NULL,
+  data MEDIUMBLOB NOT NULL,
+  uploaded_by INT NULL,
+  uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_att_parcel (parcel_id),
+  FOREIGN KEY (parcel_id) REFERENCES parcels(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS parcel_notes (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  parcel_id INT NOT NULL,
+  user_id INT NULL,
+  note_text VARCHAR(255) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_parcel_note (parcel_id, created_at),
+  FOREIGN KEY (parcel_id) REFERENCES parcels(id) ON DELETE CASCADE
+);

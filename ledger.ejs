@@ -1,19 +1,36 @@
 <%- include('header', {title:'Ledger'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
-  <h1 style="margin:0">Ledger: <%= selectedBranch.name %></h1>
-  <a class="btn line dl-btn" href="/export/ledger.xlsx?date=<%= date %>&branch=<%= selectedBranch.id %>">Download Excel</a>
-  <form method="get" class="row">
-    <% if (canSwitchBranch) { %>
-      <label for="br" style="margin:0">Branch</label>
-      <select id="br" name="branch" style="width:auto">
-        <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
-      </select>
-    <% } %>
-    <label for="d" style="margin:0">Date</label><input id="d" type="date" name="date" value="<%= date %>" style="width:auto"><button class="small">Show</button>
-  </form>
+<%
+  const xlQs = 'branch=' + selectedBranch.id + (dateMode === 'range' ? '&from=' + dateFrom + '&to=' + dateTo : (dateMode === 'all' ? '&range=all' : '&from=' + date + '&to=' + date));
+%>
+<div class="page-head">
+  <div>
+    <h1>Daily Ledger: <%= selectedBranch.name %></h1>
+    <p class="sub"><%= dateMode === 'all' ? 'All Dates' : (dateFrom === dateTo ? 'Date: ' + dateFrom : 'Period: ' + dateFrom + ' to ' + dateTo) %></p>
+  </div>
+  <div class="row">
+    <a class="btn line" href="/export/ledger.xlsx?<%= xlQs %>">Download Excel</a>
+  </div>
 </div>
+
+<form method="get" action="/ledger" class="filter-bar">
+  <% if (canSwitchBranch) { %>
+  <div class="fld">
+    <label for="br">Branch</label>
+    <select id="br" name="branch">
+      <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+    </select>
+  </div>
+  <% } %>
+  <div class="fld"><label for="ld_from">From date</label><input id="ld_from" type="date" name="from" value="<%= dateFrom || '' %>"></div>
+  <div class="fld"><label for="ld_to">To date</label><input id="ld_to" type="date" name="to" value="<%= dateTo || '' %>"></div>
+  <button class="indigo" type="submit">Show</button>
+  <a class="btn line" href="/ledger<%= canSwitchBranch ? '?branch=' + selectedBranch.id : '' %>">Today</a>
+  <a class="btn line" href="/ledger?branch=<%= selectedBranch.id %>&range=all">All dates</a>
+</form>
+
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
 <% const bookingRows = [
   ['A. Parcel Charges - Paid (+)', 'BOOKING_PAID'],
   ['B. Cancelled Parcel Charges - Paid (-)', 'BOOKING_PAID_CANCEL'],
@@ -75,83 +92,92 @@
   GST: 'GST (Company)',
   ROUND_OFF: 'Round off (Company)'
 }; %>
-<div class="grid" style="grid-template-columns:minmax(0,2.2fr) minmax(260px,1fr)">
-<div class="panel" style="overflow-x:auto"><h2>Branch Ledger</h2>
-<table class="ledger-sheet">
-  <tr class="sec-row"><td class="col-no">1</td><td>Opening Balance</td><td class="col-amt"></td><td class="col-amt"><%= fmt(opening) %></td></tr>
-  <tr class="sec-row"><td class="col-no">2</td><td>Bookings</td><td class="col-amt"></td><td class="col-amt"></td></tr>
-  <% bookingRows.forEach(function(row){ const v = m[row[1]] || 0; %>
-    <tr><td class="col-no"></td><td class="sub-lbl"><%= row[0] %></td><td class="col-amt <%= v<0?'neg':'' %>"><%= fmt(Math.abs(v)) %></td><td class="col-amt"></td></tr>
-  <% }) %>
-  <tr class="tot-row"><td class="col-no"></td><td class="sub-lbl">Total (A - B - C + D - E + F - G + H - W + X)</td><td class="col-amt"></td><td class="col-amt"><%= fmt(bookingTotal) %></td></tr>
-  <tr class="sec-row"><td class="col-no">3</td><td>Delivery</td><td class="col-amt"></td><td class="col-amt"></td></tr>
-  <% deliveryRows.forEach(function(row){ const v = m[row[1]] || 0; %>
-    <tr><td class="col-no"></td><td class="sub-lbl"><%= row[0] %></td><td class="col-amt <%= v<0?'neg':'' %>"><%= fmt(Math.abs(v)) %></td><td class="col-amt"></td></tr>
-  <% }) %>
-  <tr class="tot-row"><td class="col-no"></td><td class="sub-lbl">Total (I - J + K - L - M + N - O + P + Q - R + S - Y + Z)</td><td class="col-amt"></td><td class="col-amt"><%= fmt(deliveryTotal) %></td></tr>
-  <tr class="sec-row"><td class="col-no">4</td><td>Paid to Admin</td><td class="col-amt"></td><td class="col-amt <%= (m.HEAD_OFFICE||0)<0?'neg':'' %>"><%= fmt(m.HEAD_OFFICE||0) %></td></tr>
-  <tr class="sec-row"><td class="col-no">5</td><td>Expenses</td><td class="col-amt"></td><td class="col-amt <%= (m.EXPENSE||0)<0?'neg':'' %>"><%= fmt(m.EXPENSE||0) %></td></tr>
-  <tr class="sec-row"><td class="col-no">6</td><td>TDS</td><td class="col-amt"></td><td class="col-amt <%= (m.TDS||0)<0?'neg':'' %>"><%= fmt(m.TDS||0) %></td></tr>
-  <tr class="close-row"><td class="col-no">7</td><td>Closing Balance</td><td class="col-amt"></td><td class="col-amt"><%= fmt(closing) %></td></tr>
-</table>
-<p class="muted" style="margin-top:10px">Closing Balance = Opening + Bookings Total + Delivery Total − Paid to Admin − Expenses − TDS.</p>
-</div>
-<div class="panel"><h2>Add entry</h2>
-  <form method="post" action="/ledger/entry">
-    <% if (canSwitchBranch) { %><input type="hidden" name="branch_id" value="<%= selectedBranch.id %>"><% } %>
-    <label for="c">Type</label>
-    <select id="c" name="category">
-      <% if (canDirectHeadOffice) { %>
-        <option value="HEAD_OFFICE">Paid to Admin (−) [HUB Direct]</option>
+
+<div class="grid" style="grid-template-columns:minmax(0,2.1fr) minmax(270px,1fr);align-items:start">
+  <div class="panel" style="overflow-x:auto">
+    <h2><span>Branch Ledger</span></h2>
+    <table class="ledger-sheet">
+      <tr class="sec-row"><td class="col-no">1</td><td>Opening Balance</td><td class="col-amt"></td><td class="col-amt"><%= fmt(opening) %></td></tr>
+      <tr class="sec-row"><td class="col-no">2</td><td>Bookings</td><td class="col-amt"></td><td class="col-amt"></td></tr>
+      <% bookingRows.forEach(function(row){ const v = m[row[1]] || 0; %>
+        <tr><td class="col-no"></td><td class="sub-lbl"><%= row[0] %></td><td class="col-amt <%= v<0?'neg':'' %>"><%= fmt(Math.abs(v)) %></td><td class="col-amt"></td></tr>
+      <% }) %>
+      <tr class="tot-row"><td class="col-no"></td><td class="sub-lbl">Total (A - B - C + D - E + F - G + H - W + X)</td><td class="col-amt"></td><td class="col-amt"><%= fmt(bookingTotal) %></td></tr>
+      <tr class="sec-row"><td class="col-no">3</td><td>Delivery</td><td class="col-amt"></td><td class="col-amt"></td></tr>
+      <% deliveryRows.forEach(function(row){ const v = m[row[1]] || 0; %>
+        <tr><td class="col-no"></td><td class="sub-lbl"><%= row[0] %></td><td class="col-amt <%= v<0?'neg':'' %>"><%= fmt(Math.abs(v)) %></td><td class="col-amt"></td></tr>
+      <% }) %>
+      <tr class="tot-row"><td class="col-no"></td><td class="sub-lbl">Total (I - J + K - L - M + N - O + P + Q - R + S - Y + Z)</td><td class="col-amt"></td><td class="col-amt"><%= fmt(deliveryTotal) %></td></tr>
+      <tr class="sec-row"><td class="col-no">4</td><td>Paid to Admin</td><td class="col-amt"></td><td class="col-amt <%= (m.HEAD_OFFICE||0)<0?'neg':'' %>"><%= fmt(m.HEAD_OFFICE||0) %></td></tr>
+      <tr class="sec-row"><td class="col-no">5</td><td>Expenses</td><td class="col-amt"></td><td class="col-amt <%= (m.EXPENSE||0)<0?'neg':'' %>"><%= fmt(m.EXPENSE||0) %></td></tr>
+      <tr class="sec-row"><td class="col-no">6</td><td>TDS</td><td class="col-amt"></td><td class="col-amt <%= (m.TDS||0)<0?'neg':'' %>"><%= fmt(m.TDS||0) %></td></tr>
+      <tr class="close-row"><td class="col-no">7</td><td>Closing Balance</td><td class="col-amt"></td><td class="col-amt"><%= fmt(closing) %></td></tr>
+    </table>
+    <p class="muted" style="margin:10px 0 0;font-size:12.5px">Closing Balance = Opening + Bookings Total + Delivery Total − Paid to Admin − Expenses − TDS.</p>
+  </div>
+
+  <div class="panel">
+    <h2>
+      <span>Add Manual Entry</span>
+      <button type="submit" form="ledAddForm" class="btn emerald small">Save Entry</button>
+    </h2>
+    <form method="post" action="/ledger/entry" id="ledAddForm">
+      <% if (canSwitchBranch) { %><input type="hidden" name="branch_id" value="<%= selectedBranch.id %>"><% } %>
+      <label for="c">Type</label>
+      <select id="c" name="category">
+        <% if (canDirectHeadOffice) { %><option value="HEAD_OFFICE">Paid to Admin (−) [HUB Direct]</option><% } %>
+        <option value="EXPENSE">Expenses (−)</option>
+        <option value="TDS">TDS (−)</option>
+        <option value="DELIVERY_DEMURRAGE">Q. Demurrage Charges (+)</option>
+      </select>
+      <% if (!canDirectHeadOffice) { %>
+        <p class="muted" style="font-size:12px;margin:6px 0 0">To settle <strong>Paid to Admin</strong>, submit UPI Transaction ID &amp; screenshot below for Pondicherry HUB verification.</p>
       <% } %>
-      <option value="EXPENSE">Expenses (−)</option>
-      <option value="TDS">TDS (−)</option>
-      <option value="DELIVERY_DEMURRAGE">Q. Demurrage Charges (+)</option>
-    </select>
-    <% if (!canDirectHeadOffice) { %>
-      <p class="muted" style="font-size:12px;margin:6px 0 0">To settle <strong>Paid to Admin</strong>, submit UPI Transaction ID &amp; screenshot below for Pondicherry HUB verification.</p>
+      <label for="a">Amount (₹)</label><input id="a" type="number" step="0.01" min="0.01" name="amount" required>
+      <label for="nt">Note</label><input id="nt" type="text" name="note" maxlength="255">
+    </form>
+    <% if (entries.length) { %>
+    <h3 style="margin:14px 0 6px;font-size:13.5px">Manual Entries (<%= entries.length %>)</h3>
+    <table><% entries.forEach(function(e){ %><tr><td><%= CAT_LABELS[e.category] || e.category %><br><span class="muted"><%= e.note %></span></td><td class="r <%= e.amount<0?'neg':'' %>"><%= fmt(Math.abs(e.amount)) %></td></tr><% }) %></table>
     <% } %>
-    <label for="a">Amount</label><input id="a" type="number" step="0.01" min="0.01" name="amount" required>
-    <label for="nt">Note</label><input id="nt" type="text" name="note" maxlength="255">
-    <p><button>Save entry</button></p>
-  </form>
-  <% if (entries.length) { %><h2 style="margin-top:14px">Entries on <%= date %></h2>
-  <table><% entries.forEach(function(e){ %><tr><td><%= CAT_LABELS[e.category] || e.category %><br><span class="muted"><%= e.note %></span></td><td class="r <%= e.amount<0?'neg':'' %>"><%= fmt(Math.abs(e.amount)) %></td></tr><% }) %></table><% } %>
-</div>
+  </div>
 </div>
 
 <%- include('pay_box', { upiPayment, payableAmount: Math.max(0, curBal), rawBalance: curBal, branchId: selectedBranch.id, branchName: selectedBranch.name, returnTo: '/ledger' + (canSwitchBranch && selectedBranch.id ? '?branch=' + selectedBranch.id : ''), branchPayments }) %>
 
 <div class="grid g2">
-  <div class="panel" style="overflow-x:auto"><h2>Company account (from bookings on <%= date %>)</h2>
+  <div class="panel" style="overflow-x:auto">
+    <h2><span>Company Account Allocations</span></h2>
     <table>
       <tr><td>Document charges</td><td class="r"><%= fmt(companyM.DOCUMENT||0) %></td></tr>
       <tr><td>Freight charges</td><td class="r"><%= fmt(companyM.FREIGHT||0) %></td></tr>
-      <tr><td>Handling charges</td><td class="r"><%= fmt(companyM.HANDLING||0) %></td></tr>
-      <tr><td>Risk coverage</td><td class="r"><%= fmt(companyM.RISK||0) %></td></tr>
+      <% if (Number(cfg.handling_on) === 1 || Number(companyM.HANDLING) > 0) { %><tr><td>Handling charges</td><td class="r"><%= fmt(companyM.HANDLING||0) %></td></tr><% } %>
+      <% if (Number(cfg.risk_on) === 1 || Number(companyM.RISK) > 0) { %><tr><td>Risk coverage</td><td class="r"><%= fmt(companyM.RISK||0) %></td></tr><% } %>
       <tr><td>GST</td><td class="r"><%= fmt(companyM.GST||0) %></td></tr>
       <tr><td>Round off</td><td class="r"><%= fmt(companyM.ROUND_OFF||0) %></td></tr>
-      <tr><td><strong>Total company allocation</strong></td><td class="r"><strong><%= fmt(companyTotal) %></strong></td></tr>
+      <tr><td><strong>Total company allocation</strong></td><td class="r"><strong>₹ <%= fmt(companyTotal) %></strong></td></tr>
     </table>
   </div>
-  <div class="panel" style="overflow-x:auto"><h2>Company ledger entries (<%= date %>)</h2>
-    <% if (!companyEntries.length) { %><p class="muted">No company allocations on this date.</p><% } else { %>
+  <div class="panel" style="overflow-x:auto">
+    <h2><span>Company Ledger Entries</span></h2>
+    <% if (!companyEntries.length) { %><p class="muted" style="margin:0">No company allocations in this period.</p><% } else { %>
     <table><thead><tr><th>LR no</th><th>Route</th><th>Category</th><th class="r">Amount</th></tr></thead><tbody>
-      <% companyEntries.forEach(function(e){ %><tr><td><a href="/parcel/<%= e.parcel_id %>"><%= e.lr_no %></a></td><td><%= e.from_name %> → <%= e.to_name %></td><td><%= CAT_LABELS[e.category]||e.category %></td><td class="r">₹ <%= fmt(e.amount) %></td></tr><% }) %>
+      <% companyEntries.forEach(function(e){ %><tr><td><a href="/parcel/<%= e.parcel_id %>"><strong><%= e.lr_no %></strong></a></td><td><%= e.from_name %> → <%= e.to_name %></td><td><%= CAT_LABELS[e.category]||e.category %></td><td class="r">₹ <%= fmt(e.amount) %></td></tr><% }) %>
     </tbody></table><% } %>
   </div>
 </div>
 
-<div class="panel" style="overflow-x:auto"><h2>Branch charge &amp; commission entries (<%= date %>)</h2>
-  <% if (!parcelEntries.length) { %><p class="muted">No parcel ledger entries for your branch on this date.</p><% } else { %>
+<div class="panel" style="overflow-x:auto">
+  <h2><span>Branch Charge &amp; Commission Entries (<%= parcelEntries.length %>)</span></h2>
+  <% if (!parcelEntries.length) { %><p class="muted" style="margin:0">No parcel ledger entries for your branch in this period.</p><% } else { %>
   <table><thead><tr><th>LR no</th><th>Route</th><th>Payment</th><th>Allocation</th><th>User</th><th class="r">Amount</th></tr></thead><tbody>
     <% parcelEntries.forEach(function(e){ %><tr>
-      <td><a href="/parcel/<%= e.parcel_id %>"><%= e.lr_no %></a></td>
+      <td><a href="/parcel/<%= e.parcel_id %>"><strong><%= e.lr_no %></strong></a></td>
       <td><%= e.from_name %> → <%= e.to_name %></td>
-      <td><%= e.payment_type.replace('_',' ') %></td>
+      <td><span class="tag <%= e.payment_type %>"><%= e.payment_type.replace('_',' ') %></span></td>
       <td><%= CAT_LABELS[e.category]||e.category %></td>
       <td><%= e.user_name || 'Branch' %></td>
-      <td class="r <%= e.amount<0?'neg':'' %>">₹ <%= fmt(e.amount) %></td>
+      <td class="r <%= e.amount<0?'neg':'' %>"><strong>₹ <%= fmt(e.amount) %></strong></td>
     </tr><% }) %>
   </tbody></table><% } %>
 </div>

@@ -9,9 +9,21 @@
     return p.status.replace('_',' ');
   };
   const canAct = function(p){ return p.to_branch_id === user.branch_id || hubScope; };
+  const qs = function(extra){
+    const o = Object.assign({}, extra);
+    if (needsViewParam) o.view = view;
+    if (hubScope && filterBranch) o.branch = filterBranch;
+    if (q) o.q = q;
+    if (dateMode === 'range') { o.from = dateFrom; o.to = dateTo; }
+    if (dateMode === 'all') o.range = 'all';
+    return Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
+  };
+  const dateHint = dateMode === 'today' ? "Showing today's records only. Pick dates to see history." : (dateMode === 'range' ? ('Showing ' + dateFrom + ' to ' + dateTo) : (dateMode === 'all' ? 'Showing all dates' : (q ? 'Search looks through all dates' : 'Pending parcels of every date are listed. Pick dates to narrow.')));
 %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
-  <h1 style="margin:0"><%= title %> <span class="count-pill"><%= listSummary.count %> <%= listSummary.count === 1 ? 'record' : 'records' %></span></h1>
+<div class="page-head">
+  <div>
+    <h1><%= title %> <span class="count-pill"><%= listSummary.count %> <%= listSummary.count === 1 ? 'record' : 'records' %></span></h1>
+  </div>
   <div class="row">
     <% if (hubScope && branches.length) { %>
     <form method="get" action="<%= basePath %>" class="row">
@@ -24,36 +36,24 @@
       </select>
     </form>
     <% } %>
+    <a class="btn line" href="/export/parcels.xlsx?<%= qs({view: view}) %>">Download Excel</a>
     <% if (section !== 'delivery') { %>
-      <a class="btn amber" href="/booking/new" title="Create new parcel booking">+ New Booking</a>
+      <a class="btn emerald" href="/booking/new"><span class="plus-ico">+</span> New Booking</a>
     <% } else { %>
-      <a class="btn line" href="/booking">Go to Bookings List</a>
+      <a class="btn line" href="/booking">Bookings List</a>
     <% } %>
   </div>
 </div>
 
-<%
-  const qs = function(extra){
-    const o = Object.assign({}, extra);
-    if (needsViewParam) o.view = view;
-    if (hubScope && filterBranch) o.branch = filterBranch;
-    if (q) o.q = q;
-    if (dateMode === 'range') { o.from = dateFrom; o.to = dateTo; }
-    if (dateMode === 'all') o.range = 'all';
-    return Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
-  };
-  const dateHint = dateMode === 'today' ? "Showing today's records only. Pick dates to see history." : (dateMode === 'range' ? ('Showing ' + dateFrom + ' to ' + dateTo) : (dateMode === 'all' ? 'Showing all dates' : (q ? 'Search looks through all dates' : 'Pending parcels of every date are listed. Pick dates to narrow.')));
-%>
 <form method="get" action="<%= basePath %>" class="filter-bar" role="search">
   <% if (needsViewParam) { %><input type="hidden" name="view" value="<%= view %>"><% } %>
   <% if (hubScope && filterBranch) { %><input type="hidden" name="branch" value="<%= filterBranch %>"><% } %>
   <div class="fld grow"><label for="pl_q">Search</label><input id="pl_q" type="text" name="q" value="<%= q %>" placeholder="LR / bill no, name or mobile" maxlength="60"></div>
   <div class="fld"><label for="pl_from">From date</label><input id="pl_from" type="date" name="from" value="<%= dateFrom %>"></div>
   <div class="fld"><label for="pl_to">To date</label><input id="pl_to" type="date" name="to" value="<%= dateTo %>"></div>
-  <button class="teal" type="submit">Search</button>
+  <button class="indigo" type="submit">Search</button>
   <a class="btn line" href="<%= basePath %><%= (needsViewParam || (hubScope && filterBranch)) ? '?' + qs({}).split('&').filter(function(x){return /^(view|branch)=/.test(x)}).join('&') : '' %>">Today</a>
   <a class="btn line" href="<%= basePath %>?<%= qs({range:'all'}).split('&').filter(function(x){return /^(view|branch|range)=/.test(x)}).join('&') %>">All dates</a>
-  <a class="btn line dl-btn" href="/export/parcels.xlsx?<%= qs({view: view}) %>" title="Download this list as Excel">Download Excel</a>
 </form>
 <div class="mode-note"><%= dateHint %></div>
 
@@ -75,9 +75,16 @@
 <% } %>
 
 <div class="panel" style="overflow-x:auto">
-<% if (!rows.length) { %><p class="muted"><%= q ? 'No bill matches your search.' : 'No parcels here yet.' %></p><% } else { %>
+<% if (!rows.length) { %><p class="muted" style="margin:0"><%= q ? 'No bill matches your search.' : 'No parcels found for this selection.' %></p><% } else { %>
 <table>
-  <thead><tr><th>LR no</th><th>Date</th><th>Route</th><th>Sender</th><th>Receiver</th><th>Payment</th><th class="r">Amount</th><th>Status</th><th>Actions</th></tr></thead>
+  <thead>
+    <tr>
+      <th>LR no</th><th>Date</th><th>Route</th><th>Sender</th><th>Receiver</th><th>Payment</th>
+      <% if (Number(cfg.handling_on) === 1) { %><th class="r">Handling</th><% } %>
+      <% if (Number(cfg.risk_on) === 1) { %><th class="r">Risk</th><% } %>
+      <th class="r">Amount</th><th>Status</th><th>Actions</th>
+    </tr>
+  </thead>
   <tbody>
   <% rows.forEach(function(p){ %>
     <tr>
@@ -87,10 +94,12 @@
       <td><%= p.sender_name %><br><span class="muted"><%= p.sender_mobile %></span></td>
       <td><%= p.receiver_name %><br><span class="muted"><%= p.receiver_mobile %></span></td>
       <td><span class="tag <%= p.payment_type %>"><%= p.payment_type.replace('_',' ') %></span></td>
+      <% if (Number(cfg.handling_on) === 1) { %><td class="r"><%= fmt(p.handling) %></td><% } %>
+      <% if (Number(cfg.risk_on) === 1) { %><td class="r"><%= fmt(p.risk) %></td><% } %>
       <td class="r"><strong>₹ <%= fmt(p.net_amount) %></strong></td>
       <td>
         <span class="tag <%= p.status %>"><%= stLabel(p) %></span>
-        <% if (p.receive_vehicle_no) { %><br><span class="muted" style="font-size:11.5px">Received in <%= p.receive_vehicle_no %></span><% } %>
+        <% if (p.receive_vehicle_no) { %><br><span class="muted" style="font-size:11.5px">Vehicle <%= p.receive_vehicle_no %></span><% } %>
         <% if (p.hub_transfer_reason) { %><br><span class="muted" style="font-size:11.5px"><%= p.hub_transfer_reason %></span><% } %>
         <% if (p.cancel_reason) { %><br><span class="muted" style="font-size:11.5px"><%= p.cancel_reason %></span><% } %>
       </td>
@@ -99,36 +108,36 @@
           <% if ((p.from_branch_id === user.branch_id || hubScope) && p.status === 'BOOKED') { %>
             <form method="post" action="/parcel/<%= p.id %>/load"><button class="small line">Mark loaded</button></form>
           <% } %>
-          <% if (canAct(p) && (p.status === 'BOOKED' || p.status === 'IN_TRANSIT' || p.status === 'HUB_TRANSFER')) { %>
+          <% if (canAct(p) && ['BOOKED','IN_TRANSIT','HUB_TRANSFER'].includes(p.status)) { %>
             <details class="act">
-              <summary class="btn small teal">Receive</summary>
+              <summary class="btn small emerald">Receive</summary>
               <form method="post" action="/parcel/<%= p.id %>/receive" class="act-form">
+                <button class="emerald small" style="margin-bottom:8px">Save Receive</button>
                 <label>Vehicle number *</label>
-                <input type="text" name="vehicle_no" maxlength="20" placeholder="TN 68 AB 1234" required>
+                <input type="text" name="vehicle_no" maxlength="20" placeholder="PY 01 AB 1234" required>
                 <label>Date and time *</label>
                 <input type="datetime-local" name="received_at" data-now="datetime" required>
                 <label class="chk"><input type="checkbox" name="confirm_checked" value="1" required> Material checked and received</label>
-                <button class="small teal">Receive parcel</button>
               </form>
             </details>
           <% } %>
           <% if ((p.to_branch_id === user.branch_id && p.status === 'RECEIVED') || (hubScope && p.status !== 'DELIVERED' && p.status !== 'CANCELLED')) { %>
             <details class="act">
-              <summary class="btn small">Deliver<%= p.payment_type==='TO_PAY' ? ' ₹'+fmt(p.net_amount) : '' %></summary>
+              <summary class="btn small indigo">Deliver<%= p.payment_type==='TO_PAY' ? ' ₹'+fmt(p.net_amount) : '' %></summary>
               <form method="post" action="/parcel/<%= p.id %>/deliver" class="act-form">
+                <button class="emerald small" style="margin-bottom:8px">Save Delivery</button>
                 <label>Customer phone number *</label>
                 <input type="text" name="delivery_phone" inputmode="tel" maxlength="15" value="<%= p.receiver_mobile || '' %>" required>
                 <label>Delivery date *</label>
                 <input type="date" name="delivery_date" data-now="date" required>
-                <button class="small">Confirm delivery</button>
               </form>
             </details>
           <% } %>
-          <% if (user.is_hub || user.is_admin) { if (p.status === 'DELIVERED' && p.delivery_phone && !Number(p.delivery_verified)) { %>
-            <form method="post" action="/parcel/<%= p.id %>/verify-delivery"><button class="small amber">Verify delivery</button></form>
-          <% } } %>
+          <% if ((user.is_hub || user.is_admin) && p.status === 'DELIVERED' && p.delivery_phone && !Number(p.delivery_verified)) { %>
+            <form method="post" action="/parcel/<%= p.id %>/verify-delivery"><button class="small emerald">Verify</button></form>
+          <% } %>
           <% if (p.status !== 'DELIVERED' && p.status !== 'HUB_TRANSFER' && p.status !== 'CANCELLED' && !user.is_hub) { %>
-            <form method="post" action="/parcel/<%= p.id %>/transfer-hub" data-confirm="Transfer <%= p.lr_no %> to Pondicherry HUB for delivery management?" onsubmit="return confirm(this.dataset.confirm)">
+            <form method="post" action="/parcel/<%= p.id %>/transfer-hub" data-confirm="Transfer <%= p.lr_no %> to Pondicherry HUB?" onsubmit="return confirm(this.dataset.confirm)">
               <input type="hidden" name="reason" value="Undeliverable at branch — transferred to HUB">
               <button class="small warn">Transfer to HUB</button>
             </form>

@@ -17,7 +17,7 @@ async function sendXlsx(res, fileName, sheets) {
     });
     const head = ws.getRow(1);
     head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
-    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1F3A6E' } };
+    head.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF384C7B' } };
     ws.views = [{ state: 'frozen', ySplit: 1 }];
     if (s.columns.length) ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: s.columns.length } };
   }

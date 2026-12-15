@@ -8,10 +8,10 @@
       <div class="muted" style="font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.4px">Scan with GPay / UPI</div>
       <% if (upiPayment && upiPayment.configured) { %>
         <div class="qr-svg-wrap"><%- upiPayment.qrSvg %></div>
-        <div style="font-size:13px;font-weight:700;color:var(--slate-navy)"><%= upiPayment.upiName %></div>
+        <div style="font-size:13px;font-weight:700;color:var(--ink)"><%= upiPayment.upiName %></div>
         <div class="muted" style="font-size:12px;word-break:break-all"><%= upiPayment.upiId %></div>
         <% if (upiPayment.amount > 0) { %>
-          <div style="margin-top:6px;font-size:13px;font-weight:700;color:var(--royal-blue)">Auto-filled Amount: ₹ <%= fmt(upiPayment.amount) %></div>
+          <div style="margin-top:6px;font-size:13px;font-weight:700;color:var(--brand)">Auto-filled: ₹ <%= fmt(upiPayment.amount) %></div>
           <p style="margin:8px 0 0"><a class="btn small line" href="<%= upiPayment.upiUri %>">Open in UPI App</a></p>
         <% } else { %>
           <div class="muted" style="margin-top:6px;font-size:12px">No balance pending (₹ 0.00)</div>
@@ -19,7 +19,7 @@
       <% } else { %>
         <div class="qr-placeholder">
           <strong>Hub UPI ID Not Configured Yet</strong>
-          <p style="margin:6px 0 0">Pondicherry Main HUB can configure its receiving UPI ID under Accounts → Pay to Hub Settings to enable automatic QR code scanning (₹ <%= fmt(payableAmount) %>).</p>
+          <p style="margin:6px 0 0">Pondicherry Main HUB can set its receiving UPI ID under Accounts → Pay to Hub Settings.</p>
           <% if (user && (user.is_hub || user.is_admin)) { %>
             <p style="margin:8px 0 0"><a class="btn small" href="/pay-to-hub#hub-upi-settings">Set Hub UPI ID</a></p>
           <% } %>
@@ -29,10 +29,12 @@
     </div>
 
     <div>
-      <h3 style="margin:0 0 6px;font-size:15px;color:var(--slate-navy)">Submit Payment Proof for HUB Verification</h3>
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h3 style="margin:0;font-size:15px;color:var(--ink)">Submit Payment Proof for HUB Verification</h3>
+        <button class="btn emerald small" type="submit" form="hoPayForm_<%= branchId || 0 %>">Save &amp; Submit Proof</button>
+      </div>
       <p class="muted" style="margin:0 0 10px;font-size:13px">
-        After paying via GPay/UPI, upload the payment screenshot and enter the UPI Transaction ID (UTR).
-        <strong>Pondicherry HUB verifies the payment before closing the amount in the ledger.</strong>
+        Upload GPay/UPI screenshot and enter UTR / Transaction ID. Pondicherry HUB verifies before closing the ledger amount.
       </p>
       <form method="post" action="/payments/submit" id="hoPayForm_<%= branchId || 0 %>">
         <input type="hidden" name="return_to" value="<%= returnTo %>">
@@ -46,7 +48,7 @@
           </div>
           <div>
             <label for="ho_txn">UPI Transaction ID / UTR *</label>
-            <input id="ho_txn" type="text" name="upi_txn_id" placeholder="e.g. 432198765432 / T2612..." maxlength="100" required>
+            <input id="ho_txn" type="text" name="upi_txn_id" placeholder="e.g. 432198765432" maxlength="100" required>
           </div>
           <div>
             <label for="ho_ss_file">Payment Screenshot (PNG/JPG) *</label>
@@ -58,14 +60,13 @@
             <input id="ho_note" type="text" name="note" maxlength="255" placeholder="Optional reference note">
           </div>
         </div>
-        <p style="margin:12px 0 0"><button class="teal" type="submit">Submit for Pondicherry HUB Verification</button></p>
       </form>
     </div>
   </div>
 
   <% if (branchPayments && branchPayments.length) { %>
   <div style="margin-top:16px;overflow-x:auto">
-    <h3 style="margin:0 0 8px;font-size:14px;color:var(--slate-navy)">Recent Admin Payment Submissions (<%= branchPayments.length %>)</h3>
+    <h3 style="margin:0 0 8px;font-size:14px;color:var(--ink)">Recent Payment Submissions (<%= branchPayments.length %>)</h3>
     <table>
       <thead><tr><th>Submitted</th><th class="r">Amount</th><th>UPI Txn ID</th><th>Screenshot</th><th>Status</th><th>Verification</th></tr></thead>
       <tbody>
@@ -77,12 +78,8 @@
           <td><a href="/payments/<%= hp.id %>/screenshot" target="_blank" rel="noopener"><img class="proof-thumb" src="/payments/<%= hp.id %>/screenshot" alt="Proof"></a></td>
           <td><span class="tag <%= hp.status %>"><%= hp.status %></span></td>
           <td class="muted" style="font-size:12.5px">
-            <% if (hp.status === 'PENDING') { %>
-              Awaiting Pondicherry HUB verification
-            <% } else { %>
-              <%= hp.verified_by_name || 'HUB' %> · <%= hp.verified_at ? String(hp.verified_at).slice(0,16) : '' %>
-              <% if (hp.verify_note) { %><br><%= hp.verify_note %><% } %>
-            <% } %>
+            <% if (hp.status === 'PENDING') { %>Awaiting Pondicherry HUB verification
+            <% } else { %><%= hp.verified_by_name || 'HUB' %> · <%= hp.verified_at ? String(hp.verified_at).slice(0,16) : '' %><% if (hp.verify_note) { %><br><%= hp.verify_note %><% } %><% } %>
           </td>
         </tr>
       <% }) %>
@@ -96,4 +93,3 @@
   if (window.bindImageDataInput) window.bindImageDataInput('ho_ss_file', 'ho_ss_data', 'ho_ss_name', 'ho_ss_prev', 1200);
 })();
 </script>
-

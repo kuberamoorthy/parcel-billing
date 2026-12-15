@@ -1,15 +1,17 @@
-// Live bill calculation. The server recalculates everything again when saving.
+// Live bill calculation. Server recalculates everything identically from active hub charge config.
 (function () {
   var form = document.getElementById('bk');
   var GST = parseFloat(form.dataset.gst) || 0;
   var CFG = {};
   try { CFG = JSON.parse(form.dataset.cfg || '{}'); } catch (e) { CFG = {}; }
+  if (CFG.gst_pct !== undefined && !isNaN(parseFloat(CFG.gst_pct))) GST = parseFloat(CFG.gst_pct);
   var on = function (k) { return Number(CFG[k]) === 1; };
   var setT = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = f(v); };
   var body = document.querySelector('#items tbody');
   var ddRow = document.getElementById('dd_row');
   var ddInput = document.getElementById('door_delivery_in');
   var ddHint = document.getElementById('dd_hint');
+  var odaInput = document.getElementById('oda_in');
   var idx = 0;
   var n = function (v) { v = parseFloat(v); return isNaN(v) || v < 0 ? 0 : v; };
   var r2 = function (x) { return Math.round(x * 100) / 100; };
@@ -31,7 +33,7 @@
     body.appendChild(tr);
   }
 
-  function syncDeliveryMode() {
+  function syncDeliveryMode(freight) {
     var dm = form.querySelector('[name=delivery_mode]:checked');
     var isDoor = dm && dm.value === 'DOOR';
     if (!ddInput || !ddRow) return;
@@ -40,8 +42,12 @@
       ddInput.placeholder = '0.00';
       ddRow.classList.remove('is-disabled');
       if (ddHint) ddHint.textContent = 'Door Delivery active';
+      if (n(CFG.door_delivery_pct) > 0 && !ddInput.dataset.manual) {
+        ddInput.value = freight > 0 ? f(r2(freight * n(CFG.door_delivery_pct) / 100)) : '';
+      }
     } else {
       ddInput.value = '';
+      ddInput.dataset.manual = '';
       ddInput.disabled = true;
       ddInput.placeholder = 'Godown';
       ddRow.classList.add('is-disabled');
@@ -50,7 +56,6 @@
   }
 
   function calc() {
-    syncDeliveryMode();
     var freight = 0, value = 0;
     body.querySelectorAll('tr').forEach(function (tr) {
       var g = function (k) { return tr.querySelector('[name$="[' + k + ']"]').value; };
@@ -59,6 +64,10 @@
       tr.querySelector('.fr').textContent = f(amt);
       freight += amt; value += n(g('item_value'));
     });
+    syncDeliveryMode(freight);
+    if (odaInput && n(CFG.oda_pct) > 0 && !odaInput.dataset.manual) {
+      odaInput.value = freight > 0 ? f(r2(freight * n(CFG.oda_pct) / 100)) : '';
+    }
     var riskBox = document.getElementById('risk');
     var loading = on('loading_on') ? r2(freight * n(CFG.loading_pct) / 100) : 0;
     var unloading = on('unloading_on') ? r2(freight * n(CFG.unloading_pct) / 100) : 0;
@@ -79,11 +88,13 @@
     body.querySelectorAll('tr').forEach(function (tr) { kg += n(tr.querySelector('[name$="[weight]"]').value); });
     var lbl = { PAID: 'Paid', TO_PAY: 'To Pay', CREDIT: 'Credit', FREE: 'Free' };
     var dm = form.querySelector('[name=delivery_mode]:checked');
-    var dmLbl = dm && dm.value === 'DOOR' ? 'Door Delivery' : 'Godown';
+    var dmLbl = dm && dm.value === 'DOOR' ? 'Door Delivery' : 'Godown Delivery';
     document.getElementById('pt_lbl').textContent = (pt ? lbl[pt.value] + ' · ' : '') + dmLbl;
     document.getElementById('b_info').textContent = items + ' item' + (items > 1 ? 's' : '') + ' · ' + f(kg) + ' kg';
   }
 
+  if (ddInput) ddInput.addEventListener('input', function () { ddInput.dataset.manual = ddInput.value === '' ? '' : '1'; });
+  if (odaInput) odaInput.addEventListener('input', function () { odaInput.dataset.manual = odaInput.value === '' ? '' : '1'; });
   document.getElementById('add').addEventListener('click', function () { addRow(); calc(); });
   body.addEventListener('click', function (e) {
     if (e.target.classList.contains('rm') && body.children.length > 1) { e.target.closest('tr').remove(); calc(); }

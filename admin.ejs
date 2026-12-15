@@ -1,10 +1,10 @@
 <%- include('header', {title:'Admin Dashboard'}) %>
-<div class="hero admin-hero">
-  <div style="position:relative;z-index:1">
+<div class="hero">
+  <div>
     <div class="sub">System Admin · Complete Control</div>
     <h1>Admin Dashboard</h1>
     <div class="chips">
-      <div class="chip"><small>Bills on <%= date %></small><b><%= dailySummary.bills || 0 %> · ₹ <%= fmt(dailySummary.billed) %></b></div>
+      <div class="chip"><small>Bills (<%= dateMode==='all' ? 'All' : (dateFrom === dateTo ? dateFrom : dateFrom + ' .. ' + dateTo) %>)</small><b><%= dailySummary.bills || 0 %> · ₹ <%= fmt(dailySummary.billed) %></b></div>
       <div class="chip"><small>Bills in <%= month %></small><b><%= monthlySummary.bills || 0 %> · ₹ <%= fmt(monthlySummary.billed) %></b></div>
       <div class="chip"><small>₹<%= billFee %> Comm (<%= month %>)</small><b>₹ <%= fmt(commissionTotals.month_payable) %></b></div>
       <div class="chip"><small>Registered Companies</small><b><%= companyStats.total %> (<%= companyStats.active %> Active)</b></div>
@@ -13,42 +13,43 @@
     </div>
   </div>
   <div class="acts">
-    <a class="btn amber" href="/booking">Bookings</a>
-    <a class="btn line" href="/trips">Trips</a>
+    <a class="btn emerald" href="/export/admin.xlsx?month=<%= month %>">Download Excel</a>
+    <a class="btn line" href="/settings/charges">Charge Controls</a>
     <a class="btn line" href="/hub">HUB Control</a>
-    <a class="btn line" href="/vehicles">Vehicles</a>
-    <a class="btn line" href="/contacts">Contacts</a>
+    <a class="btn line" href="/trips">Trips</a>
+    <a class="btn line" href="/booking">Bookings</a>
   </div>
 </div>
 
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
 
-<div class="panel">
-  <form method="get" action="/admin" class="row" autocomplete="off">
-    <div><label for="ad_d" style="margin:0 0 2px">Daily Date</label><input id="ad_d" type="date" name="date" value="<%= date %>" style="width:auto"></div>
-    <div><label for="ad_m" style="margin:0 0 2px">Monthly Period</label><input id="ad_m" type="month" name="month" value="<%= month %>" style="width:auto"></div>
-    <div><label for="ad_b" style="margin:0 0 2px">Activity Branch</label>
-      <select id="ad_b" name="branch" style="width:auto">
-        <option value="">All Branches</option>
-        <% branchReports.forEach(function(b){ %><option value="<%= b.id %>" <%= String(filters.branch)===String(b.id)?'selected':'' %>><%= b.name %></option><% }) %>
-      </select>
-    </div>
-    <div><label for="ad_u" style="margin:0 0 2px">Activity User</label>
-      <select id="ad_u" name="user" style="width:auto">
-        <option value="">All Users</option>
-        <% users.forEach(function(u){ %><option value="<%= u.id %>" <%= String(filters.user)===String(u.id)?'selected':'' %>><%= u.full_name %> (<%= u.username %>)</option><% }) %>
-      </select>
-    </div>
-    <div><label for="ad_a" style="margin:0 0 2px">Activity Type</label>
-      <select id="ad_a" name="action" style="width:auto">
-        <option value="">All Actions</option>
-        <% actionTypes.forEach(function(act){ %><option value="<%= act %>" <%= filters.action===act?'selected':'' %>><%= act %></option><% }) %>
-      </select>
-    </div>
-    <div style="align-self:flex-end"><button class="indigo">Apply Filters</button> <a class="btn line" href="/admin">Reset</a></div>
-  </form>
-</div>
+<form method="get" action="/admin" class="filter-bar" autocomplete="off">
+  <div class="fld"><label for="ad_from">From date</label><input id="ad_from" type="date" name="from" value="<%= dateFrom || '' %>"></div>
+  <div class="fld"><label for="ad_to">To date</label><input id="ad_to" type="date" name="to" value="<%= dateTo || '' %>"></div>
+  <div class="fld"><label for="ad_m">Monthly Period</label><input id="ad_m" type="month" name="month" value="<%= month %>"></div>
+  <div class="fld"><label for="ad_b">Branch</label>
+    <select id="ad_b" name="branch">
+      <option value="">All Branches</option>
+      <% branchReports.forEach(function(b){ %><option value="<%= b.id %>" <%= String(filters.branch)===String(b.id)?'selected':'' %>><%= b.name %></option><% }) %>
+    </select>
+  </div>
+  <div class="fld"><label for="ad_u">User</label>
+    <select id="ad_u" name="user">
+      <option value="">All Users</option>
+      <% users.forEach(function(u){ %><option value="<%= u.id %>" <%= String(filters.user)===String(u.id)?'selected':'' %>><%= u.full_name %> (<%= u.username %>)</option><% }) %>
+    </select>
+  </div>
+  <div class="fld"><label for="ad_a">Activity</label>
+    <select id="ad_a" name="action">
+      <option value="">All Actions</option>
+      <% actionTypes.forEach(function(act){ %><option value="<%= act %>" <%= filters.action===act?'selected':'' %>><%= act %></option><% }) %>
+    </select>
+  </div>
+  <button class="indigo" type="submit">Apply Filters</button>
+  <a class="btn line" href="/admin">Today</a>
+  <a class="btn line" href="/admin?range=all&month=<%= month %>">All dates</a>
+</form>
 
 <div class="sec-title">Consolidated Hub Commission Calculation (₹ <%= billFee %> / Bill) &amp; Admin Payment Reports</div>
 <div class="panel" style="overflow-x:auto">
@@ -235,8 +236,29 @@
   </div>
 
   <div class="grid g2" style="margin-bottom:16px">
-    <div style="overflow-x:auto;border:1px solid var(--soft-gray);border-radius:12px;padding:14px">
-      <h3 style="margin:0 0 8px;font-size:14.5px;color:var(--slate-navy)">Hub-wise Company Information</h3>
+    <div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:14px">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h3 style="margin:0;font-size:14.5px;color:var(--ink)">Register New Company</h3>
+        <button class="btn emerald small" type="submit" form="addCompForm">Save Company</button>
+      </div>
+      <form method="post" action="/admin/companies" id="addCompForm" class="grid g2" autocomplete="off">
+        <div><label for="cmp_n">Company Name *</label><input id="cmp_n" type="text" name="company_name" placeholder="e.g. Sri Murugan Traders" required></div>
+        <div><label for="cmp_g">GSTIN</label><input id="cmp_g" type="text" name="gstin" style="text-transform:uppercase" placeholder="Optional"></div>
+        <div><label for="cmp_cp">Contact Person</label><input id="cmp_cp" type="text" name="contact_person" placeholder="Contact name"></div>
+        <div><label for="cmp_ph">Phone</label><input id="cmp_ph" type="text" name="phone" inputmode="tel" placeholder="10-digit mobile"></div>
+        <div><label for="cmp_br">Hub / Branch</label>
+          <select id="cmp_br" name="branch_id">
+            <option value="">Central / All</option>
+            <% branchReports.forEach(function(b){ %><option value="<%= b.id %>"><%= b.name %> (<%= b.code %>)</option><% }) %>
+          </select>
+        </div>
+        <div><label for="cmp_st">Status</label><select id="cmp_st" name="is_active"><option value="1">Active</option><option value="0">Inactive</option></select></div>
+        <div style="grid-column:1/-1"><label for="cmp_ad">Address / Email</label><input id="cmp_ad" type="text" name="address" placeholder="Address"></div>
+      </form>
+    </div>
+
+    <div style="overflow-x:auto;border:1px solid var(--line);border-radius:10px;padding:14px">
+      <h3 style="margin:0 0 8px;font-size:14.5px;color:var(--ink)">Hub-wise Company Information</h3>
       <table>
         <thead><tr><th>Hub / Branch</th><th class="r">Total Companies</th><th class="r">Active</th><th class="r">Inactive</th></tr></thead>
         <tbody>
@@ -484,8 +506,11 @@
       </tbody>
     </table>
     <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
-    <h3 style="font-size:14px;margin:0 0 8px">Add New Branch / Hub</h3>
-    <form method="post" action="/admin/branches" class="grid g3" autocomplete="off">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h3 style="font-size:14px;margin:0">Add New Branch / Hub</h3>
+      <button class="btn emerald small" type="submit" form="addBrForm">Save Branch</button>
+    </div>
+    <form method="post" action="/admin/branches" id="addBrForm" class="grid g3" autocomplete="off">
       <div><label for="bc">Code *</label><input id="bc" type="text" name="code" placeholder="TRY" maxlength="10" style="text-transform:uppercase" required></div>
       <div><label for="bn">Branch Name *</label><input id="bn" type="text" name="name" placeholder="Trichy" required></div>
       <div><label for="bh">Consolidated Under Hub</label>
@@ -495,13 +520,15 @@
       </div>
       <div><label for="bp">Booking %</label><input id="bp" type="number" step="0.01" min="0" value="0" name="booking_commission_pct"></div>
       <div><label for="dp">Delivery %</label><input id="dp" type="number" step="0.01" min="0" value="0" name="delivery_commission_pct"></div>
-      <div style="align-self:end"><button class="small">Add Branch</button></div>
     </form>
   </div>
 
   <div class="panel">
-    <h2><span>Create User / Employee Login</span></h2>
-    <form method="post" action="/admin/users" autocomplete="off">
+    <h2>
+      <span>Create User / Employee Login</span>
+      <button class="btn emerald small" type="submit" form="addUsrForm">Save User</button>
+    </h2>
+    <form method="post" action="/admin/users" id="addUsrForm" autocomplete="off">
       <div class="grid g2">
         <div><label for="un">Username *</label><input id="un" type="text" name="username" value="" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Enter username manually" required></div>
         <div><label for="fn">Full Name *</label><input id="fn" type="text" name="full_name" placeholder="Ravi Kumar" required></div>
@@ -520,7 +547,6 @@
           </select>
         </div>
       </div>
-      <p style="margin:14px 0 0"><button class="indigo">Create User</button></p>
     </form>
   </div>
 </div>

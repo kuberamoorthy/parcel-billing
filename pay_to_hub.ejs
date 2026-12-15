@@ -1,25 +1,32 @@
 <%- include('header', {title: canVerifyPayments ? 'Verify Branch Payments' : 'Pay to Hub'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
+<div class="page-head">
   <div>
-    <h1 style="margin:0"><%= canVerifyPayments ? 'Verify Branch Payments' : ('Pay to Hub (' + parentHub.name + ')') %></h1>
-    <div class="muted" style="font-size:13px"><%= canVerifyPayments ? "Check the UPI payment each branch submitted, then verify to close the amount." : "Pay your ledger balance to the hub and submit the UPI transaction ID." %></div>
+    <h1><%= canVerifyPayments ? 'Verify Branch Payments' : ('Pay to Hub (' + parentHub.name + ')') %></h1>
+    <p class="sub"><%= canVerifyPayments ? "Verify UPI payments submitted by branches before closing ledger balances." : "Pay your ledger balance to the hub and submit UPI transaction proof." %></p>
   </div>
   <div class="row">
-    <% if (canSwitchBranch && branches.length) { %>
-    <form method="get" action="/pay-to-hub" class="row">
-      <label for="pth_br" style="margin:0">Branch</label>
-      <select id="pth_br" name="branch" style="width:auto" onchange="this.form.submit()">
-        <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
-      </select>
-    </form>
-    <% } %>
+    <a class="btn line" href="/export/payments.xlsx?branch=<%= selectedBranch.id %><%= dateFrom ? '&from=' + dateFrom + '&to=' + dateTo : '' %>">Download Excel</a>
     <a class="btn line" href="/ledger<%= canSwitchBranch && selectedBranch.id ? '?branch=' + selectedBranch.id : '' %>">Open Daily Ledger</a>
   </div>
 </div>
 
+<form method="get" action="/pay-to-hub" class="filter-bar">
+  <% if (canSwitchBranch && branches.length) { %>
+  <div class="fld">
+    <label for="pth_br">Branch</label>
+    <select id="pth_br" name="branch" onchange="this.form.submit()">
+      <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= Number(selectedBranch.id)===Number(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
+    </select>
+  </div>
+  <% } %>
+  <div class="fld"><label for="pth_from">From date</label><input id="pth_from" type="date" name="from" value="<%= dateFrom || '' %>"></div>
+  <div class="fld"><label for="pth_to">To date</label><input id="pth_to" type="date" name="to" value="<%= dateTo || '' %>"></div>
+  <button class="indigo" type="submit">Filter</button>
+  <a class="btn line" href="/pay-to-hub<%= canSwitchBranch ? '?branch=' + selectedBranch.id : '' %>">Reset</a>
+</form>
+
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
-
 
 <div class="list-summary-bar dl">
   <div><small>Selected Branch</small><b><%= selectedBranch.name %></b></div>
@@ -36,10 +43,13 @@
   <%- include('pay_verify', { paymentSubmissions, pendingPaymentCount }) %>
 
   <div class="panel" id="hub-upi-settings">
-    <h2><span>Hub Receiving UPI Settings (For Branch → Hub Settlements)</span></h2>
-    <form method="post" action="/settings/hub-upi" autocomplete="off">
+    <h2>
+      <span>Hub Receiving UPI Settings (For Branch → Hub Settlements)</span>
+      <button class="btn emerald small" type="submit" form="hubUpiForm">Save Hub UPI Settings</button>
+    </h2>
+    <form method="post" action="/settings/hub-upi" id="hubUpiForm" autocomplete="off">
       <input type="hidden" name="return_to" value="<%= returnTo %>">
-      <div class="grid g3">
+      <div class="grid g2">
         <div>
           <label for="cfg_hub_upi">Pondicherry HUB GPay / UPI ID</label>
           <input id="cfg_hub_upi" type="text" name="hub_upi_id" value="<%= appSettings.hub_upi_id || '' %>" placeholder="e.g. pondyhub@okaxis">
@@ -47,9 +57,6 @@
         <div>
           <label for="cfg_hub_uname">HUB Display Name</label>
           <input id="cfg_hub_uname" type="text" name="hub_upi_name" value="<%= appSettings.hub_upi_name || 'Pondicherry Main HUB' %>" placeholder="Pondicherry Main HUB">
-        </div>
-        <div style="align-self:end">
-          <button class="teal" type="submit">Save Hub UPI Settings</button>
         </div>
       </div>
     </form>

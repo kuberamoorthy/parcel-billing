@@ -1,12 +1,17 @@
 <%- include('header', {title:'New Booking'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
-  <h1 style="margin:0">New Booking</h1>
+<div class="page-head">
+  <div>
+    <h1>New Booking <span class="tag BOOKED"><%= user.is_admin ? 'Admin Booking' : 'From: ' + user.branch_name %></span></h1>
+  </div>
   <div class="row">
-    <span class="tag BOOKED"><%= user.is_admin ? 'Admin Booking' : 'From: ' + user.branch_name %></span>
+    <a class="btn line small" href="/booking">Bookings List</a>
     <a class="btn line small" href="/contacts">Manage Contacts</a>
+    <button type="submit" form="bk" class="btn emerald"><span class="plus-ico">+</span> Save &amp; Book Parcel</button>
   </div>
 </div>
+
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+
 <form method="post" action="/booking" id="bk" data-gst="<%= gstPct %>" data-cfg="<%= JSON.stringify(cfg) %>" autocomplete="off">
 <div class="booking-top">
   <div class="panel"><h2><span>Sender Details</span></h2>
@@ -92,7 +97,11 @@
 </div>
 
 <div class="booking-main">
-  <div class="panel"><h2><span>Consignment Items</span><span class="muted" style="font-weight:400;font-size:12px">Add articles by Quantity or Weight</span></h2>
+  <div class="panel">
+    <h2>
+      <span>Consignment Items</span>
+      <button type="button" class="btn emerald small" id="add"><span class="plus-ico">+</span> Add Item</button>
+    </h2>
     <div style="overflow-x:auto">
       <table id="items" class="items-tbl">
         <thead>
@@ -111,33 +120,36 @@
         <tbody></tbody>
       </table>
     </div>
-    <p style="margin:12px 0 6px"><button type="button" class="line small" id="add">Add item</button></p>
-    <label for="rk">Notes / remarks</label><textarea id="rk" name="remarks" rows="2" maxlength="255" placeholder="Optional packing or delivery instructions"></textarea>
-    <label style="margin-top:14px">Additional information and attachments</label>
-    <textarea name="extra_info" rows="2" maxlength="255" placeholder="Extra details about this booking (optional)" style="margin-bottom:8px"></textarea>
+    <label for="rk" style="margin-top:14px">Notes / remarks</label>
+    <textarea id="rk" name="remarks" rows="2" maxlength="255" placeholder="Optional packing or delivery instructions"></textarea>
+    <label style="margin-top:12px">Additional information and supporting attachments</label>
+    <textarea name="extra_info" rows="2" maxlength="255" placeholder="Extra booking information (optional)" style="margin-bottom:8px"></textarea>
     <%- include('attach_input', { uid: 'bk' }) %>
   </div>
 
-  <div class="panel sticky"><h2><span>Charges Summary</span><span class="muted" style="font-weight:400;font-size:12px" id="pt_lbl"></span></h2>
-    <div class="netbox"><span>Net amount<br><small id="b_info" style="opacity:.8">0 item · 0 kg</small></span><b>₹ <span id="t_net">0.00</span></b></div>
+  <div class="panel sticky">
+    <h2>
+      <span>Charges Summary</span>
+      <button type="submit" class="btn emerald small">Save &amp; Print LR</button>
+    </h2>
+    <div class="netbox"><span>Net amount<br><small id="b_info" style="opacity:.85">0 item · 0.00 kg</small><small id="pt_lbl" style="display:block;opacity:.85"></small></span><b>₹ <span id="t_net">0.00</span></b></div>
     <table class="sum">
-      <tr><td>Freight charges</td><td class="r" id="t_freight">0.00</td></tr>
-      <% if (cfg.loading_on) { %><tr><td>Loading (From) <small class="muted">· <%= cfg.loading_pct %>% of freight</small></td><td class="r auto-amt" id="t_loading">0.00</td></tr><% } %>
+      <tr><td>Freight charges</td><td class="r"><strong id="t_freight">0.00</strong></td></tr>
+      <% if (cfg.loading_on) { %><tr><td>Loading (From) <small class="muted">· <%= cfg.loading_pct %>%</small></td><td class="r" id="t_loading">0.00</td></tr><% } %>
       <% if (cfg.unloading_on) { %>
-      <tr><td>Unloading (To) <small class="muted">· <%= cfg.unloading_pct %>% of freight</small></td><td class="r auto-amt" id="t_unloading">0.00</td></tr>
-      <tr class="sub-opt"><td colspan="2"><label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-size:11.5px;color:var(--mute);font-weight:500"><input type="checkbox" name="unloading_at_delivery" value="1"> Paid booking: collect unloading at delivery point</label></td></tr>
+      <tr><td>Unloading (To) <small class="muted">· <%= cfg.unloading_pct %>%</small></td><td class="r" id="t_unloading">0.00</td></tr>
+      <tr class="sub-opt"><td colspan="2"><label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-size:11.5px;color:var(--mute);font-weight:500"><input type="checkbox" name="unloading_at_delivery" value="1"> Paid: collect unloading at destination</label></td></tr>
       <% } %>
-      <% if (cfg.handling_on) { %><tr><td>Handling (Company) <small class="muted">· <%= cfg.handling_pct %>% of freight</small></td><td class="r auto-amt" id="t_handling">0.00</td></tr><% } %>
-      <% if (cfg.oda_on) { %><tr><td>OD / ODA (To)</td><td class="r"><input type="number" step="0.01" min="0" name="oda" class="chg" placeholder="0.00"></td></tr><% } %>
-      <% if (cfg.document_on) { %><tr><td>Document (Company) <small class="muted">· fixed</small></td><td class="r auto-amt" id="t_document">0.00</td></tr><% } %>
-      <% if (cfg.risk_on) { %><tr><td><label style="display:inline;margin:0;color:inherit"><input type="checkbox" name="risk_cover" value="1" id="risk" checked> Risk coverage (<%= cfg.risk_pct %>%)</label></td><td class="r auto-amt" id="t_risk">0.00</td></tr><% } %>
+      <% if (cfg.handling_on) { %><tr><td>Handling (Company) <small class="muted">· <%= cfg.handling_pct %>%</small></td><td class="r" id="t_handling">0.00</td></tr><% } %>
+      <% if (cfg.oda_on) { %><tr><td>OD / ODA (To)<% if (Number(cfg.oda_pct) > 0) { %> <small class="muted">· <%= cfg.oda_pct %>%</small><% } %></td><td class="r"><input type="number" step="0.01" min="0" name="oda" id="oda_in" class="chg" placeholder="0.00"></td></tr><% } %>
+      <% if (cfg.document_on) { %><tr><td>Document (Company) <small class="muted">· fixed ₹<%= Number(cfg.document_amount) %></small></td><td class="r" id="t_document">0.00</td></tr><% } %>
+      <% if (cfg.risk_on) { %><tr><td><label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:inherit"><input type="checkbox" name="risk_cover" value="1" id="risk" checked style="width:auto;min-height:0"> Risk coverage (<%= cfg.risk_pct %>%)</label></td><td class="r" id="t_risk">0.00</td></tr><% } %>
       <% if (cfg.door_pickup_on) { %><tr><td>Door pickup (From)</td><td class="r"><input type="number" step="0.01" min="0" name="door_pickup" class="chg" placeholder="0.00"></td></tr><% } %>
-      <% if (cfg.door_delivery_on) { %><tr id="dd_row"><td>Door delivery (To) <small id="dd_hint" class="muted" style="display:block;font-size:11px">Godown Delivery</small></td><td class="r"><input type="number" step="0.01" min="0" name="door_delivery" id="door_delivery_in" class="chg" placeholder="Godown"></td></tr><% } %>
+      <% if (cfg.door_delivery_on) { %><tr id="dd_row"><td>Door delivery (To)<% if (Number(cfg.door_delivery_pct) > 0) { %> <small class="muted">· <%= cfg.door_delivery_pct %>%</small><% } %> <small id="dd_hint" class="muted" style="display:block;font-size:11px">Godown Delivery</small></td><td class="r"><input type="number" step="0.01" min="0" name="door_delivery" id="door_delivery_in" class="chg" placeholder="Godown"></td></tr><% } %>
       <tr class="sum-div"><td>Sub total</td><td class="r" id="t_sub">0.00</td></tr>
-      <tr><td>GST (<%= gstPct %>%)</td><td class="r" id="t_gst">0.00</td></tr>
+      <tr><td>GST (<%= cfg.gst_pct !== undefined ? cfg.gst_pct : gstPct %>%)</td><td class="r" id="t_gst">0.00</td></tr>
       <tr><td>Round off</td><td class="r" id="t_round">0.00</td></tr>
     </table>
-    <p style="margin:12px 0 0"><button class="amber" style="width:100%;padding:13px;font-size:16px">Book Parcel &amp; Print LR</button></p>
   </div>
 </div>
 </form>

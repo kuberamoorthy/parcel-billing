@@ -1,24 +1,35 @@
 <%- include('header', {title:'Verify Deliveries'}) %>
-<div class="row" style="justify-content:space-between;margin-bottom:14px">
+<div class="page-head">
   <div>
-    <h1 style="margin:0">Verify Deliveries <span class="count-pill"><%= pending.length %> waiting</span></h1>
-    <div class="muted" style="font-size:13px">Branches deliver with the customer phone number and date. After you verify, the parcel shows as Full Delivery.</div>
+    <h1>Verify Deliveries <span class="count-pill"><%= pending.length %> waiting</span></h1>
+    <p class="sub">Branches deliver with customer phone number and date. Verify here to mark Full Delivery.</p>
   </div>
-  <form method="get" action="/delivery/verify" class="row">
-    <label for="vd_br" style="margin:0">Branch</label>
-    <select id="vd_br" name="branch" style="width:auto" onchange="this.form.submit()">
+  <div class="row">
+    <a class="btn line" href="/export/verify-delivery.xlsx?<%= filterBranch ? 'branch=' + filterBranch : '' %><%= dateFrom ? '&from=' + dateFrom + '&to=' + dateTo : '' %>">Download Excel</a>
+  </div>
+</div>
+
+<form method="get" action="/delivery/verify" class="filter-bar">
+  <div class="fld">
+    <label for="vd_br">Branch</label>
+    <select id="vd_br" name="branch">
       <option value="">All Branches</option>
       <% branches.forEach(function(b){ %><option value="<%= b.id %>" <%= String(filterBranch)===String(b.id)?'selected':'' %>><%= b.name %><%= b.is_hub ? ' (HUB)' : '' %></option><% }) %>
     </select>
-  </form>
-</div>
+  </div>
+  <div class="fld"><label for="vd_from">From date</label><input id="vd_from" type="date" name="from" value="<%= dateFrom || '' %>"></div>
+  <div class="fld"><label for="vd_to">To date</label><input id="vd_to" type="date" name="to" value="<%= dateTo || '' %>"></div>
+  <button class="indigo" type="submit">Filter</button>
+  <a class="btn line" href="/delivery/verify">Reset</a>
+</form>
+
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
 
-<div class="panel" style="overflow-x:auto"><h2><span>Waiting for verification (<%= pending.length %>)</span></h2>
-<% if (!pending.length) { %><p class="muted">Nothing waiting. All deliveries are verified.</p><% } else { %>
+<div class="panel" style="overflow-x:auto"><h2><span>Waiting for Verification (<%= pending.length %>)</span></h2>
+<% if (!pending.length) { %><p class="muted" style="margin:0">Nothing waiting. All deliveries are verified.</p><% } else { %>
 <table>
-  <thead><tr><th>LR no</th><th>Route</th><th>Receiver</th><th>Delivered to (phone)</th><th>Delivery date</th><th>Delivered by</th><th class="r">Amount</th><th></th></tr></thead>
+  <thead><tr><th>LR no</th><th>Route</th><th>Receiver</th><th>Delivered to (phone)</th><th>Delivery date</th><th>Delivered by</th><th class="r">Amount</th><th>Action</th></tr></thead>
   <tbody>
   <% pending.forEach(function(p){ %>
     <tr>
@@ -29,7 +40,7 @@
       <td><%= p.delivery_date ? String(p.delivery_date).slice(0,10) : '' %></td>
       <td><%= p.delivered_by_name || '' %><br><span class="muted" style="font-size:11.5px"><%= p.delivered_at ? p.delivered_at.slice(0,16) : '' %></span></td>
       <td class="r"><strong>₹ <%= fmt(p.net_amount) %></strong></td>
-      <td><form method="post" action="/parcel/<%= p.id %>/verify-delivery"><button class="small amber">Verify</button></form></td>
+      <td><form method="post" action="/parcel/<%= p.id %>/verify-delivery"><button class="small emerald">Verify</button></form></td>
     </tr>
   <% }) %>
   </tbody>
@@ -37,13 +48,13 @@
 <% } %>
 </div>
 
-<div class="panel" style="overflow-x:auto"><h2><span>Recently verified: Full Delivery (<%= verified.length %>)</span></h2>
-<% if (!verified.length) { %><p class="muted">No verified deliveries yet.</p><% } else { %>
+<div class="panel" style="overflow-x:auto"><h2><span>Recently Verified: Full Delivery (<%= verified.length %>)</span></h2>
+<% if (!verified.length) { %><p class="muted" style="margin:0">No verified deliveries yet.</p><% } else { %>
 <table>
   <thead><tr><th>LR no</th><th>Route</th><th>Receiver</th><th>Phone</th><th>Delivery date</th><th>Verified on</th></tr></thead>
   <tbody>
   <% verified.forEach(function(p){ %>
-    <tr><td><a href="/parcel/<%= p.id %>"><%= p.lr_no %></a></td><td><%= p.from_name %> → <%= p.to_name %></td><td><%= p.receiver_name %></td><td><%= p.delivery_phone || '' %></td><td><%= p.delivery_date ? String(p.delivery_date).slice(0,10) : '' %></td><td><span class="tag DELIVERED">Full Delivery</span> <span class="muted"><%= p.delivery_verified_at ? p.delivery_verified_at.slice(0,16) : '' %></span></td></tr>
+    <tr><td><a href="/parcel/<%= p.id %>"><strong><%= p.lr_no %></strong></a></td><td><%= p.from_name %> → <%= p.to_name %></td><td><%= p.receiver_name %></td><td><%= p.delivery_phone || '' %></td><td><%= p.delivery_date ? String(p.delivery_date).slice(0,10) : '' %></td><td><span class="tag DELIVERED">Full Delivery</span> <span class="muted"><%= p.delivery_verified_at ? p.delivery_verified_at.slice(0,16) : '' %></span></td></tr>
   <% }) %>
   </tbody>
 </table>

@@ -1,9 +1,12 @@
 <div class="panel" id="company-settings">
   <h2>
     <span>Admin Receiving Payment QR Code &amp; Details</span>
-    <span class="tag <%= (typeof adminQrInfo !== 'undefined' && adminQrInfo && adminQrInfo.configured) ? 'VERIFIED' : 'PENDING' %>">
-      <%= (typeof adminQrInfo !== 'undefined' && adminQrInfo && adminQrInfo.configured) ? 'Configured for Hubs' : 'Not Configured' %>
-    </span>
+    <div class="row">
+      <span class="tag <%= (typeof adminQrInfo !== 'undefined' && adminQrInfo && adminQrInfo.configured) ? 'VERIFIED' : 'PENDING' %>">
+        <%= (typeof adminQrInfo !== 'undefined' && adminQrInfo && adminQrInfo.configured) ? 'Configured' : 'Not Configured' %>
+      </span>
+      <button class="btn emerald small" type="submit" form="adminQrForm">Save Admin QR &amp; Details</button>
+    </div>
   </h2>
   <div class="qr-grid">
     <div class="qr-box">
@@ -14,7 +17,7 @@
         <% } else if (adminQrInfo.qrSvg) { %>
           <div class="qr-svg-wrap"><%- adminQrInfo.qrSvg %></div>
         <% } %>
-        <div style="font-size:13px;font-weight:700;color:var(--slate-navy);margin-top:4px"><%= adminQrInfo.upiName %></div>
+        <div style="font-size:13px;font-weight:700;color:var(--ink);margin-top:4px"><%= adminQrInfo.upiName %></div>
         <% if (adminQrInfo.upiId) { %><div class="muted" style="font-size:12px;word-break:break-all"><%= adminQrInfo.upiId %></div><% } %>
         <% if (adminQrInfo.payNote) { %><div class="muted" style="font-size:11.5px;margin-top:4px"><%= adminQrInfo.payNote %></div><% } %>
         <% if (appSettings.has_admin_qr) { %>
@@ -30,16 +33,16 @@
       <% } else { %>
         <div class="qr-placeholder">
           <strong>No QR Configured</strong>
-          <p style="margin:6px 0 0">Enter your UPI ID and/or upload your payment QR image so Hubs can scan and pay you directly.</p>
+          <p style="margin:6px 0 0">Enter UPI ID and/or upload payment QR image so Hubs can scan and pay directly.</p>
         </div>
       <% } %>
     </div>
 
     <div>
       <p class="muted" style="margin:0 0 10px;font-size:13px">
-        Configure the Admin receiving UPI ID and/or upload a GPay / Bank QR code image. All Hubs view this QR code in read-only mode to pay consolidated bills to Admin.
+        Configure Admin receiving UPI ID and/or upload a GPay / Bank QR code image.
       </p>
-      <form method="post" action="/settings/upi" autocomplete="off">
+      <form method="post" action="/settings/upi" id="adminQrForm" autocomplete="off">
         <input type="hidden" name="return_to" value="<%= returnTo %>">
         <input type="hidden" name="admin_qr_dataurl" id="adm_qr_data">
         <div class="grid g2">
@@ -53,7 +56,7 @@
           </div>
           <div>
             <label for="cfg_note">Payment Instructions / Account Note</label>
-            <input id="cfg_note" type="text" name="admin_pay_note" value="<%= appSettings.admin_pay_note || '' %>" maxlength="255" placeholder="e.g. Mention Hub name &amp; month in remark">
+            <input id="cfg_note" type="text" name="admin_pay_note" value="<%= appSettings.admin_pay_note || '' %>" maxlength="255" placeholder="e.g. Mention Hub name &amp; month">
           </div>
           <div>
             <label for="adm_qr_file">Upload Custom Admin QR Image (PNG/JPG)</label>
@@ -61,7 +64,6 @@
             <img id="adm_qr_prev" class="proof-preview" alt="Admin QR preview">
           </div>
         </div>
-        <p style="margin:12px 0 0"><button class="indigo" type="submit">Save Admin QR &amp; Payment Details</button></p>
       </form>
     </div>
   </div>

@@ -265,10 +265,13 @@ function normalizeItems(raw) {
 const CHARGE_DEFAULTS = {
   loading_on: 1, loading_pct: 7,
   unloading_on: 1, unloading_pct: 5,
-  handling_on: 0, handling_pct: 0,
+  handling_on: 0, handling_pct: 20,
   document_on: 1, document_amount: 50,
   risk_on: 1, risk_pct: Number(process.env.RISK_PERCENT || 0.05),
-  oda_on: 1, door_pickup_on: 1, door_delivery_on: 1,
+  oda_on: 1, oda_pct: 0,
+  door_pickup_on: 1,
+  door_delivery_on: 1, door_delivery_pct: 0,
+  gst_pct: Number(process.env.GST_PERCENT || 0),
 };
 
 let chargeCache = null;
@@ -299,7 +302,10 @@ async function saveChargeConfig(db, body, userId) {
     handling_on: body.handling_on ? 1 : 0, handling_pct: clampPct(body.handling_pct),
     document_on: body.document_on ? 1 : 0, document_amount: Math.min(100000, r2(num(body.document_amount))),
     risk_on: body.risk_on ? 1 : 0, risk_pct: Math.min(100, Math.round(num(body.risk_pct) * 1000) / 1000),
-    oda_on: body.oda_on ? 1 : 0, door_pickup_on: body.door_pickup_on ? 1 : 0, door_delivery_on: body.door_delivery_on ? 1 : 0,
+    oda_on: body.oda_on ? 1 : 0, oda_pct: clampPct(body.oda_pct),
+    door_pickup_on: body.door_pickup_on ? 1 : 0,
+    door_delivery_on: body.door_delivery_on ? 1 : 0, door_delivery_pct: clampPct(body.door_delivery_pct),
+    gst_pct: clampPct(body.gst_pct),
   };
   for (const [k, v] of Object.entries(next)) {
     await db.query(
@@ -320,19 +326,26 @@ function calcBill(b, items, { gstPct = 0, cfg = CHARGE_DEFAULTS } = {}) {
   const freight = r2(items.reduce((s, i) => s + i.freight_amount, 0));
   const itemValue = items.reduce((s, i) => s + i.item_value, 0);
   const on = k => Number(cfg[k]) === 1;
+  const effGst = cfg.gst_pct !== undefined ? num(cfg.gst_pct) : num(gstPct);
+  const deliveryMode = b.delivery_mode === 'DOOR' ? 'DOOR' : 'GODOWN';
+  const hasItems = freight > 0 || items.length > 0;
+  const ddManual = b.door_delivery !== undefined && b.door_delivery !== '' ? num(b.door_delivery) : null;
+  const odaManual = b.oda !== undefined && b.oda !== '' ? num(b.oda) : null;
   const c = {
     freight,
     loading: on('loading_on') ? r2(freight * num(cfg.loading_pct) / 100) : 0,
     unloading: on('unloading_on') ? r2(freight * num(cfg.unloading_pct) / 100) : 0,
     handling: on('handling_on') ? r2(freight * num(cfg.handling_pct) / 100) : 0,
-    oda: on('oda_on') ? r2(num(b.oda)) : 0,
-    document: on('document_on') ? r2(num(cfg.document_amount)) : 0,
+    oda: on('oda_on') ? (num(cfg.oda_pct) > 0 && odaManual === null ? r2(freight * num(cfg.oda_pct) / 100) : r2(odaManual || 0)) : 0,
+    document: on('document_on') && hasItems ? r2(num(cfg.document_amount)) : 0,
     risk: on('risk_on') && b.risk_cover ? r2(itemValue * num(cfg.risk_pct) / 100) : 0,
     door_pickup: on('door_pickup_on') ? r2(num(b.door_pickup)) : 0,
-    door_delivery: on('door_delivery_on') ? r2(num(b.door_delivery)) : 0,
+    door_delivery: on('door_delivery_on') && deliveryMode === 'DOOR'
+      ? (num(cfg.door_delivery_pct) > 0 && ddManual === null ? r2(freight * num(cfg.door_delivery_pct) / 100) : r2(ddManual || 0))
+      : 0,
   };
   const sub = r2(Object.values(c).reduce((s, v) => s + v, 0));
-  const gst = r2(sub * gstPct / 100);
+  const gst = r2(sub * effGst / 100);
   const net = Math.round(sub + gst);
   c.sub_total = sub; c.gst = gst; c.net_amount = net; c.round_off = r2(net - (sub + gst));
   if (b.payment_type === 'FREE') Object.keys(c).forEach(k => { c[k] = 0; });
@@ -466,6 +479,22 @@ async function ensureExtendedTables(db) {
           INDEX idx_att_parcel (parcel_id)
         )
       `);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS parcel_notes (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          parcel_id INT NOT NULL,
+          user_id INT NULL,
+          note_text VARCHAR(255) NOT NULL,
+          created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_parcel_note (parcel_id, created_at)
+        )
+      `);
+      const [brCols] = await db.query(
+        `SELECT COLUMN_NAME AS c FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'branches'`
+      );
+      const brSet = new Set(brCols.map(r => r.c));
+      if (!brSet.has('phone')) await db.query('ALTER TABLE branches ADD COLUMN phone VARCHAR(25) NULL AFTER hub_branch_id');
+      if (!brSet.has('address')) await db.query('ALTER TABLE branches ADD COLUMN address VARCHAR(255) NULL AFTER phone');
       const [[hubCol]] = await db.query(
         `SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS
          WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'branches' AND COLUMN_NAME = 'hub_branch_id'`
@@ -789,6 +818,101 @@ function parseImageDataUrl(raw, maxBytes = 2621440) {
   return { mime, buffer };
 }
 
+/**
+ * Appends a query parameter to a relative path safely (before any #hash).
+ */
+function appendQueryParam(url, key, value) {
+  const base = String(url || '/').split('#')[0];
+  return `${base}${base.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
+}
+
+async function buildAdminQrInfo(appSettings, amount, branchName) {
+  return buildUpiPaymentInfo({
+    upiId: appSettings.upi_id,
+    upiName: appSettings.upi_name,
+    amount,
+    branchName,
+    customQrUrl: appSettings.has_admin_qr
+      ? `/settings/admin-qr?v=${encodeURIComponent(appSettings.admin_qr_ver || '1')}`
+      : '',
+    payNote: appSettings.admin_pay_note,
+  });
+}
+
+async function listHoPayments(db, { branchId = null, from = '', to = '', limit = 40 } = {}) {
+  const conds = [];
+  const params = [];
+  if (branchId) { conds.push('hp.branch_id=?'); params.push(branchId); }
+  if (from && to) { conds.push('DATE(hp.submitted_at) BETWEEN ? AND ?'); params.push(from, to); }
+  const whereSql = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const orderSql = branchId
+    ? 'ORDER BY hp.id DESC LIMIT ?'
+    : "ORDER BY FIELD(hp.status,'PENDING','REJECTED','VERIFIED'), hp.id DESC LIMIT ?";
+  params.push(limit);
+  const [rows] = await db.query(
+    `SELECT hp.id, hp.branch_id, hp.amount, hp.upi_txn_id, hp.note, hp.status,
+       hp.submitted_at, hp.verified_at, hp.verify_note,
+       br.name branch_name, br.code branch_code,
+       su.full_name submitted_by_name, vu.full_name verified_by_name
+     FROM head_office_payments hp
+     JOIN branches br ON br.id = hp.branch_id
+     JOIN users su ON su.id = hp.submitted_by
+     LEFT JOIN users vu ON vu.id = hp.verified_by
+     ${whereSql}
+     ${orderSql}`,
+    params
+  );
+  return rows;
+}
+
+async function listCommissionPayments(db, { branchId = null, branchIds = null, from = '', to = '', limit = 60 } = {}) {
+  const conds = [];
+  const params = [];
+  if (Array.isArray(branchIds) && branchIds.length) {
+    conds.push('cp.branch_id IN (?)'); params.push(branchIds);
+  } else if (branchId) {
+    conds.push('cp.branch_id=?'); params.push(branchId);
+  }
+  if (from && to) { conds.push('DATE(cp.submitted_at) BETWEEN ? AND ?'); params.push(from, to); }
+  const whereSql = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+  const orderSql = (branchId || (Array.isArray(branchIds) && branchIds.length))
+    ? 'ORDER BY cp.id DESC LIMIT ?'
+    : "ORDER BY FIELD(cp.status,'PENDING','REJECTED','VERIFIED'), cp.id DESC LIMIT ?";
+  params.push(limit);
+  const [rows] = await db.query(
+    `SELECT cp.id, cp.branch_id, cp.bill_month, cp.bills_count, cp.rate_per_bill, cp.amount,
+       cp.payment_mode, cp.upi_txn_id, cp.note, (cp.screenshot_data IS NOT NULL) AS has_screenshot,
+       cp.status, cp.submitted_at, cp.verified_at, cp.verify_note,
+       br.name branch_name, br.code branch_code,
+       su.full_name submitted_by_name, vu.full_name verified_by_name
+     FROM hub_commission_payments cp
+     JOIN branches br ON br.id = cp.branch_id
+     JOIN users su ON su.id = cp.submitted_by
+     LEFT JOIN users vu ON vu.id = cp.verified_by
+     ${whereSql}
+     ${orderSql}`,
+    params
+  );
+  return rows;
+}
+
+const isYmd = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+function readRange(query = {}, { defaultToday = true } = {}) {
+  let from = isYmd(query.from || query.date) ? String(query.from || query.date) : '';
+  let to = isYmd(query.to || query.date) ? String(query.to || query.date) : '';
+  if (from || to) {
+    from = from || to;
+    to = to || from;
+    if (from > to) [from, to] = [to, from];
+    return { mode: 'range', from, to };
+  }
+  if (String(query.range || '') === 'all' || !defaultToday) {
+    return { mode: 'all', from: '', to: '' };
+  }
+  return { mode: 'today', from: '', to: '' };
+}
+
 module.exports = {
   num, r2, BILL_FEE_RS,
   BOOKING_EARN_CATS, DELIVERY_EARN_CATS, ALL_EARN_CATS,
@@ -800,4 +924,5 @@ module.exports = {
   CHARGE_DEFAULTS, getChargeConfig, saveChargeConfig, parseAttachmentDataUrl,
   ensureExtendedTables, getAppSettings, getAdminQrImage, invalidateSettingsCache,
   getHubGrouping, getBranchHubGroupIds, getHubCommissionOverview, buildUpiPaymentInfo, parseImageDataUrl,
+  appendQueryParam, buildAdminQrInfo, listHoPayments, listCommissionPayments, isYmd, readRange,
 };
