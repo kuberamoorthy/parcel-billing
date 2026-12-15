@@ -11,7 +11,7 @@
   const curView = typeof view !== 'undefined' ? String(view) : '';
   const isBookingActive = active === 'booking' || ['today','to_load','loaded','cancelled'].includes(curView);
   const isDeliveryActive = active === 'delivery' || ['incoming','stock','delivered_today','hub_transfers'].includes(curView) || active === 'verify_delivery';
-  const isOpsActive = ['accounts','pay_ho','pay_hub','reports','contacts','vehicles'].includes(active);
+  const isOpsActive = ['accounts','pay_ho','pay_hub','reports','contacts','vehicles','charge_settings'].includes(active);
   const canUseAdmin = Boolean(user.is_admin);
   const canUseHub = Boolean(user.is_admin || user.is_hub || user.is_main_branch);
 %>
@@ -82,6 +82,7 @@
           <% } else if (!user.is_admin) { %>
             <a href="/pay-to-hub" class="<%= active==='pay_hub'?'on':'' %>">Verify Branch Payments</a>
           <% } %>
+          <% if (canUseHub) { %><a href="/settings/charges" class="<%= active==='charge_settings'?'on':'' %>">Charge Settings</a><% } %>
           <a href="/reports" class="<%= active==='reports'?'on':'' %>">Monthly Report</a>
           <a href="/contacts" class="<%= active==='contacts'?'on':'' %>">Contacts</a>
           <a href="/vehicles" class="<%= active==='vehicles'?'on':'' %>">Vehicles</a>

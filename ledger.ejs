@@ -1,6 +1,7 @@
 <%- include('header', {title:'Ledger'}) %>
 <div class="row" style="justify-content:space-between;margin-bottom:14px">
   <h1 style="margin:0">Ledger: <%= selectedBranch.name %></h1>
+  <a class="btn line dl-btn" href="/export/ledger.xlsx?date=<%= date %>&branch=<%= selectedBranch.id %>">Download Excel</a>
   <form method="get" class="row">
     <% if (canSwitchBranch) { %>
       <label for="br" style="margin:0">Branch</label>

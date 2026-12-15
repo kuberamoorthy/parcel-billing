@@ -1,0 +1,62 @@
+<%# Shared file picker. Photos are shrunk in the browser, PDFs are sent as they are (max 3 files, about 1 MB each). %>
+<div class="attach-box" id="attach-box-<%= typeof uid !== 'undefined' ? uid : 'x' %>">
+  <input type="file" class="attach-file" accept="image/jpeg,image/png,image/webp,application/pdf" multiple aria-label="Attach photos or PDF">
+  <div class="attach-msg muted" aria-live="polite">JPG, PNG, WEBP or PDF. Up to 3 files.</div>
+  <div class="attach-hidden"></div>
+</div>
+<script>
+(function () {
+  var box = document.currentScript.previousElementSibling;
+  var input = box.querySelector('.attach-file'), msg = box.querySelector('.attach-msg'), hid = box.querySelector('.attach-hidden');
+  var MAX_FILES = 3, MAX_PDF = 900 * 1024, MAX_B64 = 1.35 * 1024 * 1024;
+  function add(name, data) {
+    [['attach_name', name], ['attach_data', data]].forEach(function (p) {
+      var i = document.createElement('input'); i.type = 'hidden'; i.name = p[0]; i.value = p[1]; hid.appendChild(i);
+    });
+  }
+  function shrink(file) {
+    return new Promise(function (ok, bad) {
+      var rd = new FileReader();
+      rd.onerror = function () { bad(new Error('Could not read ' + file.name)); };
+      rd.onload = function () {
+        var img = new Image();
+        img.onerror = function () { bad(new Error(file.name + ' is not a valid image.')); };
+        img.onload = function () {
+          var side = 1400, q = 0.82, w = img.width, h = img.height, out;
+          for (var t = 0; t < 5; t++) {
+            var sc = Math.min(1, side / Math.max(w, h)), cv = document.createElement('canvas');
+            cv.width = Math.round(w * sc); cv.height = Math.round(h * sc);
+            var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+            out = cv.toDataURL('image/jpeg', q);
+            if (out.length <= MAX_B64) return ok(out);
+            side = Math.round(side * 0.75); q = Math.max(0.55, q - 0.07);
+          }
+          bad(new Error(file.name + ' is too large even after shrinking.'));
+        };
+        img.src = rd.result;
+      };
+      rd.readAsDataURL(file);
+    });
+  }
+  input.addEventListener('change', async function () {
+    hid.innerHTML = ''; msg.style.color = '';
+    var files = Array.prototype.slice.call(input.files || []);
+    if (files.length > MAX_FILES) { msg.textContent = 'Choose at most ' + MAX_FILES + ' files.'; msg.style.color = '#b3261e'; input.value = ''; return; }
+    var names = [];
+    try {
+      for (var i = 0; i < files.length; i++) {
+        var f = files[i];
+        if (f.type === 'application/pdf') {
+          if (f.size > MAX_PDF) throw new Error(f.name + ' is larger than 900 KB. Send a smaller PDF or a photo.');
+          var data = await new Promise(function (ok, bad) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = bad; r.readAsDataURL(f); });
+          add(f.name, data);
+        } else if (/^image\//.test(f.type)) {
+          add(f.name, await shrink(f));
+        } else { throw new Error(f.name + ' must be an image or a PDF.'); }
+        names.push(f.name);
+      }
+      msg.textContent = names.length ? names.length + ' file(s) ready: ' + names.join(', ') : 'JPG, PNG, WEBP or PDF. Up to 3 files.';
+    } catch (e) { hid.innerHTML = ''; input.value = ''; msg.textContent = e.message; msg.style.color = '#b3261e'; }
+  });
+})();
+</script>

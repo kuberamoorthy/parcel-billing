@@ -1,9 +1,23 @@
-<%- include('header', {title:'Trips'}) %>
+<%- include('header', {title:'Manage Trips'}) %>
+<%
+  const keep = function(extra){
+    const o = Object.assign({}, extra);
+    if (hubScope && filterBranch) o.branch = filterBranch;
+    if (route) o.route = route;
+    if (status) o.status = status;
+    if (q) o.q = q;
+    return Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
+  };
+  const rangeQs = dateMode === 'range' ? ('from=' + dateFrom + '&to=' + dateTo) : (dateMode === 'all' ? 'range=all' : '');
+  const hint = dateMode === 'today' ? "Showing today's trips only. Pick dates or All dates to see earlier trips." : (dateMode === 'range' ? ('Showing trips dispatched ' + dateFrom + ' to ' + dateTo) : 'Showing trips of all dates');
+%>
 <div class="row" style="justify-content:space-between;margin-bottom:14px">
-  <h1 style="margin:0">Trips <span class="count-pill"><%= tripSummary.totalTrips %> <%= tripSummary.totalTrips === 1 ? 'trip' : 'trips' %></span></h1>
+  <h1 style="margin:0">Manage Trips <span class="count-pill"><%= tripSummary.total %> <%= tripSummary.total === 1 ? 'trip' : 'trips' %></span></h1>
   <div class="row">
     <% if (hubScope && branches.length) { %>
     <form method="get" action="/trips" class="row">
+      <% if (status) { %><input type="hidden" name="status" value="<%= status %>"><% } %>
+      <% if (dateMode === 'range') { %><input type="hidden" name="from" value="<%= dateFrom %>"><input type="hidden" name="to" value="<%= dateTo %>"><% } else if (dateMode === 'all') { %><input type="hidden" name="range" value="all"><% } %>
       <label for="tr_br" style="margin:0">Branch</label>
       <select id="tr_br" name="branch" style="width:auto" onchange="this.form.submit()">
         <% if (user.is_admin) { %><option value="">All Branches (Network)</option><% } %>
@@ -11,33 +25,70 @@
       </select>
     </form>
     <% } %>
-    <a class="btn amber" href="/trips/new" title="Create and load a new trip">New Trip</a>
+    <a class="btn dl-btn line" href="/export/trips.xlsx?<%= keep({}) %><%= rangeQs ? '&' + rangeQs : '' %>">Download Excel</a>
+    <a class="btn amber" href="/trips/new" title="Create and load a new trip">+ Add Trip</a>
   </div>
 </div>
-<% const groups = (hubScope && !filterBranch)
-  ? [['Active Dispatched Trips (All Branches)', incoming], ['All Network Trips', outgoing]]
-  : [['Incoming trips (to my branch)', incoming], ['My outgoing trips', outgoing]]; %>
-<% groups.forEach(function(g){ %>
-<div class="panel" style="overflow-x:auto"><h2><span><%= g[0] %> (<%= g[1].length %>)</span></h2>
-<% if (!g[1].length) { %><p class="muted">No trips yet.</p><% } else { %>
-<table><thead><tr><th>Trip</th><th>Vehicle</th><th>Route</th><th>Dispatched</th><th class="r">Parcels</th><th class="r">To collect</th><th>Status</th></tr></thead><tbody>
-<% g[1].forEach(function(t){ %><tr>
-  <td><a href="/trips/<%= t.id %>"><strong><%= t.trip_no %></strong></a></td><td><strong><%= t.vehicle_no %></strong></td>
-  <td><%= t.from_name %> → <%= t.to_name %></td><td class="muted"><%= t.dispatched_at.slice(0,16) %></td>
-  <td class="r"><%= t.cnt %></td><td class="r">₹ <%= fmt(t.topay) %></td><td><span class="tag <%= t.status %>"><%= t.status %></span></td></tr><% }) %>
-</tbody></table><% } %></div>
-<% }) %>
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
 
-<div class="panel">
-  <h2><span>Trips Overview Summary</span></h2>
-  <div class="list-summary-bar" style="margin-bottom:0">
-    <div><small>Total Trips</small><b><%= tripSummary.totalTrips %></b></div>
-    <div><small>In Transit</small><b><%= tripSummary.dispatched %></b></div>
-    <div><small>Arrived</small><b><%= tripSummary.arrived %></b></div>
-    <div><small>Loaded Bookings</small><b><%= tripSummary.totalParcels %></b></div>
-    <div><small>Total Freight</small><b>₹ <%= fmt(tripSummary.freight) %></b></div>
-    <div><small>To Collect (Dest.)</small><b>₹ <%= fmt(tripSummary.topay) %></b></div>
-    <div><small>Already Paid</small><b>₹ <%= fmt(tripSummary.paid) %></b></div>
-  </div>
+<div class="list-summary-bar dl">
+  <div><small>Trips</small><b><%= tripSummary.total %></b></div>
+  <div><small>In Progress</small><b><%= tripSummary.active %></b></div>
+  <div><small>Completed</small><b><%= tripSummary.done %></b></div>
+  <div><small>Parcels Loaded</small><b><%= tripSummary.parcels %></b></div>
+  <div><small>To Pay To Collect</small><b>₹ <%= fmt(tripSummary.topay) %></b></div>
+</div>
+
+<form method="get" action="/trips" class="filter-bar" role="search">
+  <% if (hubScope && filterBranch) { %><input type="hidden" name="branch" value="<%= filterBranch %>"><% } %>
+  <div class="fld grow"><label for="tp_q">Search trips</label><input id="tp_q" type="text" name="q" value="<%= q %>" placeholder="Trip no, vehicle, driver or branch" maxlength="60"></div>
+  <div class="fld"><label for="tp_route">Route</label>
+    <select id="tp_route" name="route">
+      <option value="">All Routes</option>
+      <% routes.forEach(function(r){ const v = r.fid + '-' + r.tid; %><option value="<%= v %>" <%= route===v?'selected':'' %>><%= r.fname %> → <%= r.tname %></option><% }) %>
+    </select></div>
+  <div class="fld"><label for="tp_st">Status</label>
+    <select id="tp_st" name="status">
+      <option value="">All Status</option>
+      <option value="DISPATCHED" <%= status==='DISPATCHED'?'selected':'' %>>In Progress</option>
+      <option value="ARRIVED" <%= status==='ARRIVED'?'selected':'' %>>Completed</option>
+    </select></div>
+  <div class="fld"><label for="tp_from">From date</label><input id="tp_from" type="date" name="from" value="<%= dateFrom %>"></div>
+  <div class="fld"><label for="tp_to">To date</label><input id="tp_to" type="date" name="to" value="<%= dateTo %>"></div>
+  <button class="teal" type="submit">Search</button>
+  <a class="btn line" href="/trips<%= hubScope && filterBranch ? '?branch=' + filterBranch : '' %>">Today</a>
+  <a class="btn line" href="/trips?<%= keep({range:'all'}) %>">All dates</a>
+</form>
+<div class="mode-note"><%= hint %></div>
+
+<div class="panel" style="overflow-x:auto;padding:0">
+<% if (!trips.length) { %><p class="muted" style="padding:16px;margin:0">No trips found.</p><% } else { %>
+<table class="trip-tbl">
+  <thead><tr><th>Trip #</th><th>Origin</th><th>Destination</th><th>Vehicle</th><th>Route</th><th class="r">Parcels</th><th class="r">To collect</th><th>Status</th><th>Action</th></tr></thead>
+  <tbody>
+  <% trips.forEach(function(t){ const arrivingHere = Number(t.to_branch_id) === Number(user.branch_id); %>
+    <tr>
+      <td><a href="/trips/<%= t.id %>"><strong><%= t.trip_no %></strong></a><br><span class="muted" style="font-size:12px"><%= t.dispatched_at ? t.dispatched_at.slice(0,10).split('-').reverse().join('/') : '' %></span></td>
+      <td><strong><%= t.from_name %></strong> <span class="muted"><%= t.dispatched_at ? t.dispatched_at.slice(11,16) : '' %></span></td>
+      <td><strong><%= t.to_name %></strong> <span class="muted"><%= t.arrived_at ? t.arrived_at.slice(11,16) : '' %></span></td>
+      <td><strong><%= t.vehicle_no %></strong><% if (t.driver_name || t.driver_mobile) { %><br><span class="muted" style="font-size:12px"><%= t.driver_name || '' %> <%= t.driver_mobile || '' %></span><% } %></td>
+      <td class="muted"><%= t.from_name %> - <%= t.to_name %></td>
+      <td class="r"><%= t.cnt %></td>
+      <td class="r">₹ <%= fmt(t.topay) %></td>
+      <td><span class="pill <%= t.status === 'DISPATCHED' ? 'p-go' : 'p-done' %>"><%= t.status === 'DISPATCHED' ? 'In Progress' : 'Completed' %></span></td>
+      <td>
+        <div class="row" style="gap:6px;flex-wrap:nowrap">
+          <a class="btn line small" href="/trips/<%= t.id %>">Open</a>
+          <% if (t.status === 'DISPATCHED' && (arrivingHere || user.is_hub)) { %>
+            <form method="post" action="/trips/<%= t.id %>/arrive"><button class="small teal">Mark Arrived</button></form>
+          <% } %>
+        </div>
+      </td>
+    </tr>
+  <% }) %>
+  </tbody>
+</table>
+<% } %>
 </div>
 <%- include('footer') %>

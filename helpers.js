@@ -262,15 +262,74 @@ function normalizeItems(raw) {
   }).filter(i => i.article || i.freight_amount > 0);
 }
 
-function calcBill(b, items, { gstPct = 0, riskPct = 0.05 } = {}) {
+const CHARGE_DEFAULTS = {
+  loading_on: 1, loading_pct: 7,
+  unloading_on: 1, unloading_pct: 5,
+  handling_on: 0, handling_pct: 0,
+  document_on: 1, document_amount: 50,
+  risk_on: 1, risk_pct: Number(process.env.RISK_PERCENT || 0.05),
+  oda_on: 1, door_pickup_on: 1, door_delivery_on: 1,
+};
+
+let chargeCache = null;
+let chargeCacheAt = 0;
+function invalidateChargeCache() { chargeCache = null; chargeCacheAt = 0; }
+
+/** Charge ON/OFF switches and rates. Only the Main Hub (or admin) can change them. */
+async function getChargeConfig(db) {
+  if (chargeCache && Date.now() - chargeCacheAt < 10000) return chargeCache;
+  await ensureExtendedTables(db);
+  const [rows] = await db.query("SELECT skey, svalue FROM settings WHERE skey LIKE 'chg\\_%'");
+  const cfg = { ...CHARGE_DEFAULTS };
+  rows.forEach(r => {
+    const k = String(r.skey).slice(4);
+    if (k in CHARGE_DEFAULTS && r.svalue !== null && r.svalue !== '' && Number.isFinite(Number(r.svalue))) cfg[k] = Number(r.svalue);
+  });
+  chargeCache = cfg;
+  chargeCacheAt = Date.now();
+  return cfg;
+}
+
+async function saveChargeConfig(db, body, userId) {
+  await ensureExtendedTables(db);
+  const clampPct = v => Math.min(100, Math.max(0, r2(num(v))));
+  const next = {
+    loading_on: body.loading_on ? 1 : 0, loading_pct: clampPct(body.loading_pct),
+    unloading_on: body.unloading_on ? 1 : 0, unloading_pct: clampPct(body.unloading_pct),
+    handling_on: body.handling_on ? 1 : 0, handling_pct: clampPct(body.handling_pct),
+    document_on: body.document_on ? 1 : 0, document_amount: Math.min(100000, r2(num(body.document_amount))),
+    risk_on: body.risk_on ? 1 : 0, risk_pct: Math.min(100, Math.round(num(body.risk_pct) * 1000) / 1000),
+    oda_on: body.oda_on ? 1 : 0, door_pickup_on: body.door_pickup_on ? 1 : 0, door_delivery_on: body.door_delivery_on ? 1 : 0,
+  };
+  for (const [k, v] of Object.entries(next)) {
+    await db.query(
+      'INSERT INTO settings (skey, svalue, updated_by) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE svalue = VALUES(svalue), updated_by = VALUES(updated_by)',
+      ['chg_' + k, String(v), userId]
+    );
+  }
+  invalidateChargeCache();
+  return next;
+}
+
+/**
+ * Bill calculation. Loading, unloading and handling are a percentage of freight
+ * (freight = quantity x unit price of every item). Document is a fixed amount.
+ * A charge that the Main Hub switched OFF is never added.
+ */
+function calcBill(b, items, { gstPct = 0, cfg = CHARGE_DEFAULTS } = {}) {
   const freight = r2(items.reduce((s, i) => s + i.freight_amount, 0));
   const itemValue = items.reduce((s, i) => s + i.item_value, 0);
+  const on = k => Number(cfg[k]) === 1;
   const c = {
     freight,
-    loading: r2(num(b.loading)), unloading: r2(num(b.unloading)), handling: r2(num(b.handling)),
-    oda: r2(num(b.oda)), document: r2(num(b.document)),
-    risk: b.risk_cover ? r2(itemValue * riskPct / 100) : 0,
-    door_pickup: r2(num(b.door_pickup)), door_delivery: r2(num(b.door_delivery)),
+    loading: on('loading_on') ? r2(freight * num(cfg.loading_pct) / 100) : 0,
+    unloading: on('unloading_on') ? r2(freight * num(cfg.unloading_pct) / 100) : 0,
+    handling: on('handling_on') ? r2(freight * num(cfg.handling_pct) / 100) : 0,
+    oda: on('oda_on') ? r2(num(b.oda)) : 0,
+    document: on('document_on') ? r2(num(cfg.document_amount)) : 0,
+    risk: on('risk_on') && b.risk_cover ? r2(itemValue * num(cfg.risk_pct) / 100) : 0,
+    door_pickup: on('door_pickup_on') ? r2(num(b.door_pickup)) : 0,
+    door_delivery: on('door_delivery_on') ? r2(num(b.door_delivery)) : 0,
   };
   const sub = r2(Object.values(c).reduce((s, v) => s + v, 0));
   const gst = r2(sub * gstPct / 100);
@@ -278,6 +337,20 @@ function calcBill(b, items, { gstPct = 0, riskPct = 0.05 } = {}) {
   c.sub_total = sub; c.gst = gst; c.net_amount = net; c.round_off = r2(net - (sub + gst));
   if (b.payment_type === 'FREE') Object.keys(c).forEach(k => { c[k] = 0; });
   return c;
+}
+
+/** Reads one uploaded supporting file sent as a data URL. Returns null if it is not safe. */
+function parseAttachmentDataUrl(raw, maxBytes = 1572864) {
+  const m = /^data:(image\/png|image\/jpeg|image\/webp|application\/pdf);base64,([A-Za-z0-9+/=\r\n]+)$/.exec(String(raw || ''));
+  if (!m) return null;
+  const buf = Buffer.from(m[2], 'base64');
+  if (!buf.length || buf.length > maxBytes) return null;
+  const head = buf.subarray(0, 12);
+  const ok = (m[1] === 'image/png' && head.subarray(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47])))
+    || (m[1] === 'image/jpeg' && head[0] === 0xff && head[1] === 0xd8)
+    || (m[1] === 'image/webp' && head.subarray(0, 4).toString() === 'RIFF' && head.subarray(8, 12).toString() === 'WEBP')
+    || (m[1] === 'application/pdf' && head.subarray(0, 4).toString() === '%PDF');
+  return ok ? { mime: m[1], buffer: buf } : null;
 }
 
 /**
@@ -378,6 +451,19 @@ async function ensureExtendedTables(db) {
           verify_note VARCHAR(255) NULL,
           INDEX idx_comm_branch_month (branch_id, bill_month, status),
           INDEX idx_comm_status (status, submitted_at)
+        )
+      `);
+      await db.query(`
+        CREATE TABLE IF NOT EXISTS parcel_attachments (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          parcel_id INT NOT NULL,
+          file_name VARCHAR(150) NOT NULL,
+          mime VARCHAR(80) NOT NULL,
+          size_bytes INT NOT NULL,
+          data MEDIUMBLOB NOT NULL,
+          uploaded_by INT NULL,
+          uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          INDEX idx_att_parcel (parcel_id)
         )
       `);
       const [[hubCol]] = await db.query(
@@ -711,6 +797,7 @@ module.exports = {
   isAdmin, isMainBranch, isSuperAdmin, isHubOrAdmin, auth, requireAdmin, requireHubOrAdmin, wrap,
   logActivity, insertBranchLedger, recordBookingLedger, markParcelDelivered, cancelParcelLedger,
   normalizeItems, calcBill, rupeesInWords,
+  CHARGE_DEFAULTS, getChargeConfig, saveChargeConfig, parseAttachmentDataUrl,
   ensureExtendedTables, getAppSettings, getAdminQrImage, invalidateSettingsCache,
   getHubGrouping, getBranchHubGroupIds, getHubCommissionOverview, buildUpiPaymentInfo, parseImageDataUrl,
 };

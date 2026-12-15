@@ -15,7 +15,10 @@ const {
   logActivity, insertBranchLedger, recordBookingLedger, markParcelDelivered, cancelParcelLedger,
   normalizeItems, calcBill, rupeesInWords,
   ensureExtendedTables, getAppSettings, buildUpiPaymentInfo,
+  getChargeConfig, parseAttachmentDataUrl, getHubCommissionOverview,
 } = require('./helpers');
+const { sendXlsx, money } = require('./export');
+const { registerExtraRoutes } = require('./routes_extra');
 const { registerManagementRoutes } = require('./routes_manage');
 
 const GST = Number(process.env.GST_PERCENT || 0);
@@ -206,12 +209,12 @@ app.get('/logout', wrap(async (req, res) => {
 
 // ---------- parcel list definitions ----------
 const VIEWS = {
-  today: { t: "Today's Booking", w: "p.from_branch_id=? AND DATE(p.booking_date)=CURDATE() AND p.status<>'CANCELLED'" },
+  today: { t: "Today's Booking", w: "p.from_branch_id=? AND p.status<>'CANCELLED'" },
   to_load: { t: 'To Be Loaded (Stock)', w: "p.from_branch_id=? AND p.status='BOOKED'" },
   loaded: { t: 'Loaded But Not Received', w: "p.from_branch_id=? AND p.status='IN_TRANSIT'" },
   incoming: { t: 'To Be Received (Incoming)', w: "p.to_branch_id=? AND p.status IN ('BOOKED','IN_TRANSIT')" },
   stock: { t: 'To Be Delivered (Stock)', w: "p.to_branch_id=? AND p.status='RECEIVED'" },
-  delivered_today: { t: "Today's Delivery", w: "p.to_branch_id=? AND p.status='DELIVERED' AND DATE(p.delivered_at)=CURDATE()" },
+  delivered_today: { t: "Today's Delivery", w: "p.to_branch_id=? AND p.status='DELIVERED'" },
   hub_transfers: { t: 'Transferred to HUB', w: "p.status='HUB_TRANSFER' AND (p.from_branch_id=? OR p.to_branch_id=?)" },
   cancelled: { t: 'Cancelled Parcels', w: "p.status='CANCELLED' AND (p.from_branch_id=? OR p.to_branch_id=?)" },
   all: { t: 'All Parcels', w: '(p.from_branch_id=? OR p.to_branch_id=?)' },
@@ -318,7 +321,50 @@ app.get('/', auth, wrap(async (req, res) => {
   };
   const hubSummary = superScope ? { net: hubNetRows[0], pendingTransfers } : null;
 
+  // Cards with parcel count, number of items and amount (same look as the reference dashboard)
+  const cardKeys = ['today', 'to_load', 'loaded', 'incoming', 'stock', 'delivered_today'];
+  const cardRows = await Promise.all(cardKeys.map(k => {
+    let w = VIEWS[k].w;
+    if (k === 'today') w += ' AND DATE(p.booking_date)=CURDATE()';
+    if (k === 'delivered_today') w += ' AND DATE(p.delivered_at)=CURDATE()';
+    return q(
+      `SELECT COUNT(*) c, COALESCE(SUM(p.net_amount),0) amt,
+         COALESCE(SUM((SELECT COALESCE(SUM(pi.qty),0) FROM parcel_items pi WHERE pi.parcel_id=p.id)),0) items
+       FROM parcels p WHERE ${w}`, bind(w, b));
+  }));
+  const cards = {};
+  cardKeys.forEach((k, i) => { cards[k] = { c: Number(cardRows[i][0].c), amt: Number(cardRows[i][0].amt), items: Number(cardRows[i][0].items) }; });
+
+  // The two money figures that matter: what we collect / earn, and what we owe the company.
+  const [collectRows, earnRows, balRows] = await Promise.all([
+    q(`SELECT COALESCE(SUM(net_amount),0) toCollect FROM parcels
+       WHERE to_branch_id=? AND payment_type='TO_PAY' AND status IN ('BOOKED','IN_TRANSIT','RECEIVED','HUB_TRANSFER')`, [b]),
+    q(`SELECT COALESCE(-SUM(amount),0) earnToday FROM ledger_entries
+       WHERE branch_id=? AND DATE(entry_date)=CURDATE() AND category IN ('BOOKING_COMMISSION','DELIVERY_COMMISSION')`, [b]),
+    q('SELECT COALESCE(SUM(amount),0) bal FROM ledger_entries WHERE branch_id=?', [b]),
+  ]);
+  const toCollect = collectRows[0].toCollect, earnToday = earnRows[0].earnToday, bal = balRows[0].bal;
+  const settings = res.locals.appSettings || await getAppSettings(pool);
+  const isHubUser = Boolean(u.is_hub || isMainBranch(u));
+  let payable = Math.max(0, Number(bal));
+  let payeeName = 'Pondicherry Main HUB';
+  let payeeUpi = settings.hub_upi_id, payeeUpiName = settings.hub_upi_name;
+  if (isHubUser) {
+    payeeName = 'Admin (Company)';
+    payeeUpi = settings.upi_id; payeeUpiName = settings.upi_name;
+    try {
+      const ov = await getHubCommissionOverview(pool, { branchId: b });
+      payable = Math.max(0, Number(ov.total_outstanding || 0));
+    } catch (_) { /* keep ledger balance */ }
+  }
+  const upiPayment = await buildUpiPaymentInfo({ upiId: payeeUpi, upiName: payeeUpiName, amount: payable, branchName: u.branch_name });
+  const money2 = {
+    toCollect: r2(toCollect), earnToday: r2(earnToday), payable: r2(payable),
+    payeeName, upiPayment, adminQr: isHubUser && !upiPayment.configured && settings.has_admin_qr,
+  };
+
   res.render('dashboard', {
+    cards, money2,
     stats,
     upcomingTrips,
     tripOverview,
@@ -342,15 +388,15 @@ async function getBookingLookups(u) {
 }
 
 app.get('/booking/new', auth, wrap(async (req, res) => {
-  const { allBranches, toBranches, contacts } = await getBookingLookups(req.session.user);
-  res.render('booking', { allBranches, branches: toBranches, contacts, error: null, active: 'booking' });
+  const [{ allBranches, toBranches, contacts }, cfg] = await Promise.all([getBookingLookups(req.session.user), getChargeConfig(pool)]);
+  res.render('booking', { allBranches, branches: toBranches, contacts, cfg, error: null, active: 'booking' });
 }));
 
 app.post('/booking', auth, wrap(async (req, res) => {
   const u = req.session.user;
   const b = req.body;
-  const { allBranches, toBranches, contacts } = await getBookingLookups(u);
-  const fail = msg => res.status(400).render('booking', { allBranches, branches: toBranches, contacts, error: msg, active: 'booking' });
+  const [{ allBranches, toBranches, contacts }, cfg] = await Promise.all([getBookingLookups(u), getChargeConfig(pool)]);
+  const fail = msg => res.status(400).render('booking', { allBranches, branches: toBranches, contacts, cfg, error: msg, active: 'booking' });
 
   const fromBranch = isAdmin(u) ? Number(b.from_branch_id) : u.branch_id;
   const toBranch = Number(b.to_branch_id);
@@ -363,7 +409,18 @@ app.post('/booking', auth, wrap(async (req, res) => {
   const explicitMode = b.delivery_mode === 'DOOR' || b.delivery_mode === 'GODOWN' ? b.delivery_mode : null;
   const deliveryMode = explicitMode || (num(b.door_delivery) > 0 ? 'DOOR' : 'GODOWN');
   const billInput = deliveryMode === 'GODOWN' ? { ...b, door_delivery: 0 } : b;
-  const c = calcBill(billInput, items, { gstPct: GST, riskPct: RISK });
+  const c = calcBill(billInput, items, { gstPct: GST, cfg });
+
+  // Supporting files (photos / PDF) attached with the booking. Checked before anything is saved.
+  const attachFiles = [].concat(b.attach_data || []).filter(Boolean).slice(0, 3);
+  const attachNames = [].concat(b.attach_name || []);
+  const attachments = [];
+  for (let i = 0; i < attachFiles.length; i++) {
+    const f = parseAttachmentDataUrl(attachFiles[i]);
+    const nm = cleanFileName(attachNames[i], f && f.mime);
+    if (!f) return fail(`The attachment "${nm}" must be a JPG, PNG, WEBP image or a PDF under 1.5 MB.`);
+    attachments.push({ name: nm, mime: f.mime, buffer: f.buffer });
+  }
   const unloadingAtDelivery = b.payment_type === 'PAID' && Boolean(b.unloading_at_delivery) && c.unloading > 0;
   const invoiceAmount = r2(num(b.invoice_amount));
   const invoiceDetails = String(b.invoice_details || '').trim().slice(0, 255);
@@ -389,13 +446,19 @@ app.post('/booking', auth, wrap(async (req, res) => {
         b.payment_type, deliveryMode, b.reference_no || '', b.eway_bill || '', b.invoice_no || '',
         invoiceAmount, invoiceDetails,
         c.freight, c.loading, c.unloading, c.handling, c.oda, c.document, c.risk, c.door_pickup, c.door_delivery,
-        c.sub_total, c.gst, c.round_off, c.net_amount, (b.remarks || '').slice(0, 255), u.id, unloadingAtDelivery ? 1 : 0]
+        c.sub_total, c.gst, c.round_off, c.net_amount, [b.remarks, b.extra_info].map(x => String(x || '').trim()).filter(Boolean).join(' | ').slice(0, 255), u.id, unloadingAtDelivery ? 1 : 0]
     );
     for (const i of items) {
       await conn.query(
         `INSERT INTO parcel_items (parcel_id, price_based, article, description, item_value, weight, qty, unit_price, freight_amount)
          VALUES (?,?,?,?,?,?,?,?,?)`,
         [ins.insertId, i.price_based, i.article, i.description, i.item_value, i.weight, i.qty, i.unit_price, i.freight_amount]
+      );
+    }
+    for (const a of attachments) {
+      await conn.query(
+        'INSERT INTO parcel_attachments (parcel_id, file_name, mime, size_bytes, data, uploaded_by) VALUES (?,?,?,?,?,?)',
+        [ins.insertId, a.name, a.mime, a.buffer.length, a.buffer, u.id]
       );
     }
     await recordBookingLedger(conn, {
@@ -461,6 +524,13 @@ async function resolveScope(req) {
   return { u, hubScope, branches, filterBranch };
 }
 
+function cleanFileName(name, mime) {
+  const ext = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'application/pdf': '.pdf' }[mime] || '';
+  let n = String(name || 'attachment').replace(/[^\w.\- ]+/g, '_').trim().slice(0, 100) || 'attachment';
+  if (ext && !/\.[A-Za-z0-9]{2,5}$/.test(n)) n += ext;
+  return n;
+}
+
 // Safe "go back" address (same site only) with an optional message.
 function backTo(req, kind, msg) {
   try {
@@ -474,8 +544,27 @@ function backTo(req, kind, msg) {
   }
 }
 
-async function renderParcelsPage(req, res, forcedView = null) {
-  await ensureExtendedTables(pool);
+const DATE_COL = {
+  today: 'p.booking_date',
+  all: 'p.booking_date',
+  delivered_today: 'p.delivered_at',
+  cancelled: 'COALESCE(p.cancelled_at, p.booking_date)',
+};
+const isDay = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+
+// Reads the date filter from the address. Default = today only. History appears only when asked for.
+function readDateFilter(req) {
+  let from = isDay(req.query.from) ? String(req.query.from) : '';
+  let to = isDay(req.query.to) ? String(req.query.to) : '';
+  if (from || to) {
+    from = from || to; to = to || from;
+    if (from > to) [from, to] = [to, from];
+    return { mode: 'range', from, to };
+  }
+  return { mode: req.query.range === 'all' ? 'all' : 'today', from: '', to: '' };
+}
+
+async function buildParcelFilter(req, forcedView = null) {
   const { u, hubScope, branches, filterBranch } = await resolveScope(req);
   const search = String(req.query.q || '').trim().slice(0, 60);
   const requestedView = forcedView || req.query.view;
@@ -506,14 +595,39 @@ async function renderParcelsPage(req, res, forcedView = null) {
     params = params.concat([like, like, like, like, like]);
     title = 'Search results: ' + title;
   }
-  const rows = await q(
-    `SELECT p.*, fb.name from_name, tb.name to_name FROM parcels p
-     JOIN branches fb ON fb.id=p.from_branch_id JOIN branches tb ON tb.id=p.to_branch_id
-     WHERE ${where} ORDER BY p.id DESC LIMIT 200`, params
-  );
-  if (search && rows.length === 1) return res.redirect('/parcel/' + rows[0].id);
 
-  const view = viewKey || (search ? '' : 'all');
+  // Date filter: today by default, the chosen range when selected. A bill search looks through all dates.
+  const dateView = viewKey || (search ? null : 'all');
+  const df = readDateFilter(req);
+  const col = DATE_COL[dateView] || 'p.booking_date';
+  let dateMode = 'none';
+  if (df.mode === 'range') {
+    dateMode = 'range';
+    where = `(${where}) AND DATE(${col}) BETWEEN ? AND ?`;
+    params = params.concat([df.from, df.to]);
+    if (viewKey === 'today') title = 'Bookings';
+    if (viewKey === 'delivered_today') title = 'Deliveries';
+  } else if (df.mode === 'all') {
+    dateMode = 'all';
+    if (viewKey === 'today') title = 'Bookings (All Dates)';
+    if (viewKey === 'delivered_today') title = 'Deliveries (All Dates)';
+  } else if (!search && DATE_COL[dateView]) {
+    dateMode = 'today';
+    where = `(${where}) AND DATE(${col})=CURDATE()`;
+  }
+  return { u, hubScope, branches, filterBranch, search, viewKey, title, where, params, dateMode, dateFrom: df.from, dateTo: df.to };
+}
+
+const PARCEL_LIST_SQL = where => `SELECT p.*, fb.name from_name, tb.name to_name FROM parcels p
+     JOIN branches fb ON fb.id=p.from_branch_id JOIN branches tb ON tb.id=p.to_branch_id
+     WHERE ${where} ORDER BY p.id DESC`;
+
+async function renderParcelsPage(req, res, forcedView = null) {
+  const f = await buildParcelFilter(req, forcedView);
+  const rows = await q(PARCEL_LIST_SQL(f.where) + ' LIMIT 200', f.params);
+  if (f.search && rows.length === 1) return res.redirect('/parcel/' + rows[0].id);
+
+  const view = f.viewKey || (f.search ? '' : 'all');
   const section = ['today', 'to_load', 'loaded', 'cancelled'].includes(view)
     ? 'booking'
     : ['incoming', 'stock', 'delivered_today', 'hub_transfers'].includes(view)
@@ -530,13 +644,46 @@ async function renderParcelsPage(req, res, forcedView = null) {
   const basePath = pagePath.split('?')[0];
   const needsViewParam = !!view && pagePath.includes('?');
   res.render('parcels', {
-    rows, title, view, section, branches, filterBranch, hubScope, listSummary,
-    q: search, basePath, needsViewParam,
+    rows, title: f.title, view, section, branches: f.branches, filterBranch: f.filterBranch, hubScope: f.hubScope, listSummary,
+    q: f.search, basePath, needsViewParam,
+    dateMode: f.dateMode, dateFrom: f.dateFrom, dateTo: f.dateTo,
     ok: req.query.msg || null,
     error: req.query.err || null,
     active: section || 'parcels',
   });
 }
+
+app.get('/export/parcels.xlsx', auth, wrap(async (req, res) => {
+  const f = await buildParcelFilter(req);
+  const rows = await q(PARCEL_LIST_SQL(f.where) + ' LIMIT 20000', f.params);
+  const n = v => Number(v || 0);
+  await sendXlsx(res, `parcels-${new Date().toISOString().slice(0, 10)}.xlsx`, [{
+    name: 'Parcels',
+    columns: [
+      { header: 'LR No', key: 'lr', width: 15 }, { header: 'Booking Date', key: 'bd', width: 18 },
+      { header: 'From', key: 'from', width: 16 }, { header: 'To', key: 'to', width: 16 },
+      { header: 'Sender', key: 'sn', width: 20 }, { header: 'Sender Mobile', key: 'sm', width: 14 },
+      { header: 'Receiver', key: 'rn', width: 20 }, { header: 'Receiver Mobile', key: 'rm', width: 14 },
+      { header: 'Payment', key: 'pay', width: 10 }, { header: 'Delivery Mode', key: 'dm', width: 12 }, { header: 'Status', key: 'st', width: 14 },
+      { header: 'Freight', key: 'fr', ...money }, { header: 'Loading', key: 'ld', ...money }, { header: 'Unloading', key: 'ul', ...money },
+      { header: 'Handling', key: 'hd', ...money }, { header: 'Document', key: 'dc', ...money }, { header: 'Risk', key: 'rk', ...money },
+      { header: 'ODA', key: 'oda', ...money }, { header: 'Door Pickup', key: 'dp', ...money }, { header: 'Door Delivery', key: 'dd', ...money },
+      { header: 'Sub Total', key: 'sub', ...money }, { header: 'GST', key: 'gst', ...money }, { header: 'Round Off', key: 'ro', ...money },
+      { header: 'Net Amount', key: 'net', ...money },
+      { header: 'Received Vehicle', key: 'rv', width: 16 }, { header: 'Received At', key: 'ra', width: 18 },
+      { header: 'Delivery Phone', key: 'dph', width: 14 }, { header: 'Delivery Date', key: 'ddt', width: 12 }, { header: 'Full Delivery (Verified)', key: 'ver', width: 14 },
+    ],
+    rows: rows.map(p => ({
+      lr: p.lr_no, bd: p.booking_date, from: p.from_name, to: p.to_name,
+      sn: p.sender_name, sm: p.sender_mobile, rn: p.receiver_name, rm: p.receiver_mobile,
+      pay: p.payment_type, dm: p.delivery_mode, st: p.status,
+      fr: n(p.freight), ld: n(p.loading), ul: n(p.unloading), hd: n(p.handling), dc: n(p.document), rk: n(p.risk),
+      oda: n(p.oda), dp: n(p.door_pickup), dd: n(p.door_delivery), sub: n(p.sub_total), gst: n(p.gst), ro: n(p.round_off), net: n(p.net_amount),
+      rv: p.receive_vehicle_no || '', ra: p.received_at || '', dph: p.delivery_phone || '',
+      ddt: p.delivery_date ? String(p.delivery_date).slice(0, 10) : '', ver: Number(p.delivery_verified) ? 'Yes' : '',
+    })),
+  }]);
+}));
 
 app.get('/booking', auth, wrap((req, res) => renderParcelsPage(req, res, ['today', 'to_load', 'loaded', 'cancelled'].includes(req.query.view) ? req.query.view : 'today')));
 app.get('/delivery', auth, (req, res) => res.redirect('/delivery/receive'));
@@ -608,9 +755,11 @@ async function getParcel(id, user) {
 }
 
 app.get('/parcel/:id', auth, wrap(async (req, res) => {
-  const [p, items] = await Promise.all([
+  await ensureExtendedTables(pool);
+  const [p, items, attachments] = await Promise.all([
     getParcel(req.params.id, req.session.user),
     q('SELECT * FROM parcel_items WHERE parcel_id=?', [req.params.id]),
+    q('SELECT id, file_name, mime, size_bytes, uploaded_at FROM parcel_attachments WHERE parcel_id=? ORDER BY id', [req.params.id]),
   ]);
   if (!p) return res.status(404).render('error', { message: 'Parcel not found for your branch.' });
   let distribution = null;
@@ -634,6 +783,7 @@ app.get('/parcel/:id', auth, wrap(async (req, res) => {
   res.render('bill', {
     p,
     items,
+    attachments,
     distribution,
     netInWords: rupeesInWords(p.net_amount),
     isNew: !!req.query.new,
@@ -790,47 +940,71 @@ app.post('/parcel/:id/cancel', auth, wrap(async (req, res) => {
 
 // ---------- trips ----------
 
-app.get('/trips', auth, wrap(async (req, res) => {
+// Trips list: search + route + status + date filters. Default = today's trips only.
+async function buildTripFilter(req) {
   const { u, hubScope, branches, filterBranch } = await resolveScope(req);
-  const b = filterBranch;
-  const [incoming, outgoing] = !b
-    ? await Promise.all([
-        q(`${TRIP_SELECT} WHERE t.status='DISPATCHED' ORDER BY t.id DESC LIMIT 100`),
-        q(`${TRIP_SELECT} ORDER BY t.id DESC LIMIT 150`),
-      ])
-    : await Promise.all([
-        q(`${TRIP_SELECT} WHERE t.to_branch_id=? ORDER BY t.id DESC LIMIT 100`, [b]),
-        q(`${TRIP_SELECT} WHERE t.from_branch_id=? ORDER BY t.id DESC LIMIT 100`, [b]),
-      ]);
-
-  const seen = new Map();
-  [...incoming, ...outgoing].forEach(t => { if (!seen.has(t.id)) seen.set(t.id, t); });
-  const uniqueTrips = Array.from(seen.values());
-  const tripIds = uniqueTrips.map(t => t.id);
-  const [agg] = tripIds.length
-    ? await q(
-        `SELECT
-           COALESCE(SUM(freight),0) freight,
-           COALESCE(SUM(CASE WHEN payment_type='PAID' THEN net_amount ELSE 0 END),0) paid,
-           COALESCE(SUM(CASE WHEN payment_type='TO_PAY' THEN net_amount ELSE 0 END),0) topay
-         FROM parcels WHERE trip_id IN (?)`,
-        [tripIds]
-      )
-    : [{ freight: 0, paid: 0, topay: 0 }];
-
-  const tripSummary = {
-    totalTrips: uniqueTrips.length,
-    dispatched: uniqueTrips.filter(t => t.status === 'DISPATCHED').length,
-    arrived: uniqueTrips.filter(t => t.status === 'ARRIVED').length,
-    totalParcels: uniqueTrips.reduce((s, t) => s + Number(t.cnt || 0), 0),
-    incomingCount: incoming.length,
-    outgoingCount: outgoing.length,
-    freight: r2(agg.freight),
-    paid: r2(agg.paid),
-    topay: r2(agg.topay),
+  const search = String(req.query.q || '').trim().slice(0, 60);
+  const status = ['DISPATCHED', 'ARRIVED'].includes(req.query.status) ? req.query.status : '';
+  const route = /^(\d+)-(\d+)$/.exec(String(req.query.route || ''));
+  const conds = [];
+  let params = [];
+  if (filterBranch) { conds.push('(t.from_branch_id=? OR t.to_branch_id=?)'); params.push(filterBranch, filterBranch); }
+  if (status) { conds.push('t.status=?'); params.push(status); }
+  if (route) { conds.push('t.from_branch_id=? AND t.to_branch_id=?'); params.push(Number(route[1]), Number(route[2])); }
+  if (search) {
+    const like = '%' + search + '%';
+    conds.push('(t.trip_no LIKE ? OR t.vehicle_no LIKE ? OR t.driver_name LIKE ? OR fb.name LIKE ? OR tb.name LIKE ?)');
+    params.push(like, like, like, like, like);
+  }
+  const df = readDateFilter(req);
+  if (df.mode === 'range') { conds.push('DATE(t.dispatched_at) BETWEEN ? AND ?'); params.push(df.from, df.to); }
+  else if (df.mode === 'today' && !search) { conds.push('DATE(t.dispatched_at)=CURDATE()'); }
+  return {
+    u, hubScope, branches, filterBranch, search, status, route: route ? route[0] : '',
+    where: conds.length ? conds.join(' AND ') : '1=1', params,
+    dateMode: df.mode, dateFrom: df.from, dateTo: df.to,
   };
+}
 
-  res.render('trips', { incoming, outgoing, hubScope, branches, filterBranch, tripSummary, active: 'trips' });
+app.get('/trips', auth, wrap(async (req, res) => {
+  const f = await buildTripFilter(req);
+  const trips = await q(`${TRIP_SELECT} WHERE ${f.where} ORDER BY t.id DESC LIMIT 300`, f.params);
+  const routes = await q(
+    `SELECT DISTINCT t.from_branch_id fid, t.to_branch_id tid, fb.name fname, tb.name tname
+     FROM trips t JOIN branches fb ON fb.id=t.from_branch_id JOIN branches tb ON tb.id=t.to_branch_id
+     ${f.filterBranch ? 'WHERE t.from_branch_id=? OR t.to_branch_id=?' : ''} ORDER BY fb.name, tb.name`,
+    f.filterBranch ? [f.filterBranch, f.filterBranch] : []
+  );
+  const tripSummary = {
+    total: trips.length,
+    active: trips.filter(t => t.status === 'DISPATCHED').length,
+    done: trips.filter(t => t.status === 'ARRIVED').length,
+    parcels: trips.reduce((s, t) => s + Number(t.cnt || 0), 0),
+    topay: r2(trips.reduce((s, t) => s + Number(t.topay || 0), 0)),
+  };
+  res.render('trips', {
+    trips, routes, tripSummary,
+    hubScope: f.hubScope, branches: f.branches, filterBranch: f.filterBranch,
+    q: f.search, status: f.status, route: f.route,
+    dateMode: f.dateMode, dateFrom: f.dateFrom, dateTo: f.dateTo,
+    ok: req.query.msg || null, error: req.query.err || null,
+    active: 'trips',
+  });
+}));
+
+app.get('/export/trips.xlsx', auth, wrap(async (req, res) => {
+  const f = await buildTripFilter(req);
+  const trips = await q(`${TRIP_SELECT} WHERE ${f.where} ORDER BY t.id DESC LIMIT 20000`, f.params);
+  await sendXlsx(res, `trips-${new Date().toISOString().slice(0, 10)}.xlsx`, [{
+    name: 'Trips',
+    columns: [
+      { header: 'Trip No', key: 'no', width: 16 }, { header: 'Vehicle', key: 'v', width: 14 }, { header: 'Driver', key: 'dn', width: 18 },
+      { header: 'Driver Mobile', key: 'dm', width: 14 }, { header: 'From', key: 'f', width: 16 }, { header: 'To', key: 't', width: 16 },
+      { header: 'Dispatched', key: 'd', width: 18 }, { header: 'Arrived', key: 'a', width: 18 }, { header: 'Status', key: 's', width: 12 },
+      { header: 'Parcels', key: 'c', width: 9 }, { header: 'To Pay Amount', key: 'tp', ...money },
+    ],
+    rows: trips.map(t => ({ no: t.trip_no, v: t.vehicle_no, dn: t.driver_name || '', dm: t.driver_mobile || '', f: t.from_name, t: t.to_name, d: t.dispatched_at || '', a: t.arrived_at || '', s: t.status === 'DISPATCHED' ? 'In Progress' : 'Completed', c: Number(t.cnt || 0), tp: Number(t.topay || 0) })),
+  }]);
 }));
 
 async function tripForm(req, res, error = null, status = 200) {
@@ -1097,6 +1271,7 @@ app.get('/reports', auth, wrap(async (req, res) => {
 
 // ---------- vehicles, contacts, HUB control, Admin ----------
 registerManagementRoutes(app, { pool, q, getBranches, invalidateBranches, resolveBranch, sqlDateExpr, sqlMonthExpr });
+registerExtraRoutes(app, { pool, q, getBranches, resolveBranch, resolveScope, backTo, cleanFileName, sendXlsx, money, readDateFilter, isDay });
 
 app.get('/api/health', (req, res) => {
   res.json({ message: 'Node.js running on Vercel', status: 'ok' });

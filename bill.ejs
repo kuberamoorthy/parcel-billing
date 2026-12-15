@@ -217,6 +217,21 @@
     <% } %>
   </div>
 
+
+  <div class="panel">
+    <h2><span>Booking Attachments</span><span class="muted" style="font-weight:400;font-size:12px"><%= attachments.length %> file(s)</span></h2>
+    <% if (!attachments.length) { %><p class="muted" style="margin:0 0 10px">No supporting files attached yet.</p><% } else { %>
+    <ul class="att-list">
+      <% attachments.forEach(function(a){ %>
+        <li><a href="/parcel/<%= p.id %>/attachment/<%= a.id %>" target="_blank" rel="noopener"><%= a.mime === 'application/pdf' ? 'PDF' : 'Photo' %> · <%= a.file_name %></a> <span class="muted"><%= Math.max(1, Math.round(a.size_bytes / 1024)) %> KB</span></li>
+      <% }) %>
+    </ul>
+    <% } %>
+    <form method="post" action="/parcel/<%= p.id %>/attachments">
+      <%- include('attach_input', { uid: 'bill' }) %>
+      <p style="margin:10px 0 0"><button class="small teal" type="submit">Attach selected files</button></p>
+    </form>
+  </div>
   <% if (distribution && distribution.rows.length) { %>
   <div class="panel" style="overflow-x:auto">
     <h2><span>Article-wise Commission Distribution (from Freight)</span></h2>

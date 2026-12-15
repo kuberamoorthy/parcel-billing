@@ -1,15 +1,99 @@
 <%- include('header', {title:'Dashboard'}) %>
-<div class="hero <%= user.is_hub ? 'hub-hero' : '' %>">
-  <div style="position:relative;z-index:1">
-    <div class="sub"><%= user.branch_name %> <%= user.is_hub ? 'Main HUB Manager' : 'Branch Manager' %></div>
-    <h1>Hi <%= user.name %>, welcome back</h1>
-    <div class="chips">
-      <div class="chip"><small>Total Bookings</small><b><%= stats.total_bookings.c %></b></div>
-      <div class="chip"><small>Today's Bookings</small><b><%= stats.today.c %></b></div>
-      <div class="chip"><small>Upcoming Trips</small><b><%= tripOverview.dispatched %> Active (<%= tripOverview.total_trips %>)</b></div>
-      <div class="chip"><small>Incoming Parcels</small><b><%= stats.incoming.c %></b></div>
-      <div class="chip"><small>Ready for Delivery</small><b><%= stats.stock.c %></b></div>
-      <% if (hubSummary) { %>
+<%
+  const P = { today:'/booking?view=today', to_load:'/booking?view=to_load', loaded:'/booking?view=loaded', incoming:'/delivery/receive', stock:'/delivery/deliver', delivered_today:'/delivery/done' };
+  const bookingCards = [['today',"Today's Booking",'bk'],['loaded','Loaded But Not Received','bk warn'],['to_load','To Be Loaded (Stock)','bk']];
+  const deliveryCards = [['incoming','To Be Received','dv'],['stock','To Be Delivered (Stock)','dv'],['delivered_today',"Today's Delivery",'dv ok']];
+  const up = money2.upiPayment;
+%>
+<div class="dash-head">
+  <div>
+    <h1 style="margin:0">Dashboard Overview</h1>
+    <div class="muted">Hi <%= user.name %>, welcome back! · <%= user.branch_name %></div>
+  </div>
+  <div class="row">
+    <a class="btn amber" href="/booking/new">+ Book Parcel</a>
+    <a class="btn teal" href="/delivery/deliver">Deliver Parcel</a>
+  </div>
+</div>
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<div class="dash-grid">
+  <div class="dash-main">
+    <section class="money-card" aria-label="Payment summary">
+      <div class="money-col">
+        <div class="m-label">Amount to collect</div>
+        <div class="m-amt teal-t">₹ <%= fmt(money2.toCollect) %></div>
+        <div class="m-sub">To-pay parcels not yet delivered</div>
+        <div class="m-earn"><span>Earned today</span><b>₹ <%= fmt(money2.earnToday) %></b></div>
+      </div>
+      <div class="money-col pay">
+        <div class="m-label">Payable to <%= money2.payeeName %></div>
+        <div class="m-amt <%= money2.payable > 0 ? 'red-t' : 'teal-t' %>">₹ <%= fmt(money2.payable) %></div>
+        <div class="m-sub"><%= money2.payable > 0 ? 'Scan the code to pay this amount' : 'Nothing to pay right now' %></div>
+        <% if (up && up.configured && up.amount > 0) { %><a class="btn small line" href="<%= up.upiUri %>" style="margin-top:8px">Open in UPI app</a><% } %>
+      </div>
+      <div class="money-qr">
+        <% if (up && up.configured && up.hasUpiId) { %>
+          <div class="qr-svg-wrap"><%- up.qrSvg %></div>
+          <div class="qr-cap"><%= up.upiName %><% if (up.amount > 0) { %><br>₹ <%= fmt(up.amount) %> auto-filled<% } %></div>
+        <% } else if (money2.adminQr) { %>
+          <img src="/settings/admin-qr?v=<%= appSettings.admin_qr_ver %>" alt="Payment QR code" width="170" height="170" style="border-radius:8px;border:1px solid var(--soft-gray,#d5dbe7)">
+          <div class="qr-cap">Scan to pay</div>
+        <% } else { %>
+          <div class="qr-empty">Payment QR is not set yet.<br><% if (user.is_hub) { %><a href="/settings/admin-qr">Ask admin to add it</a><% } else { %><a href="/pay-to-hub">Open Pay to Hub</a><% } %></div>
+        <% } %>
+      </div>
+    </section>
+
+    <div class="dash-two">
+      <section class="dash-col">
+        <h2 class="dash-h">My Booking</h2>
+        <% bookingCards.forEach(function(k){ const c = cards[k[0]]; %>
+          <a class="dcard <%= k[2] %>" href="<%= P[k[0]] %>">
+            <div class="top"><span><%= k[1] %></span><b>₹ <%= fmt(c.amt) %></b></div>
+            <div class="lbl">LR / Items</div>
+            <div class="num"><%= c.c %> / <%= c.items %></div>
+            <div class="lnk">View Parcels</div>
+          </a>
+        <% }) %>
+      </section>
+      <section class="dash-col">
+        <h2 class="dash-h">My Delivery</h2>
+        <% deliveryCards.forEach(function(k){ const c = cards[k[0]]; %>
+          <a class="dcard <%= k[2] %>" href="<%= P[k[0]] %>">
+            <div class="top"><span><%= k[1] %></span><b>₹ <%= fmt(c.amt) %></b></div>
+            <div class="lbl">LR / Items</div>
+            <div class="num"><%= c.c %> / <%= c.items %></div>
+            <div class="lnk">View Parcels</div>
+          </a>
+        <% }) %>
+      </section>
+    </div>
+  </div>
+
+  <aside class="dash-side">
+    <section class="trips-card">
+      <a class="trips-h" href="/trips?status=DISPATCHED&range=all" title="Open all trips in progress">Upcoming Trips <span class="count-pill"><%= upcomingTrips.length %></span></a>
+      <% if (!upcomingTrips.length) { %>
+        <p class="muted" style="text-align:center;margin:18px 0">No trips found.</p>
+      <% } else { %>
+        <ul class="trip-list">
+        <% upcomingTrips.slice(0, 8).forEach(function(t){ const here = Number(t.to_branch_id) === Number(user.branch_id); %>
+          <li><a href="/trips/<%= t.id %>">
+            <span class="t1"><strong><%= t.trip_no %></strong><span class="tag <%= here ? 'IN_TRANSIT' : 'BOOKED' %>"><%= here ? 'Arriving' : 'Outgoing' %></span></span>
+            <span class="t2"><%= t.from_name %> → <%= t.to_name %></span>
+            <span class="t3"><%= t.vehicle_no %> · <%= t.dispatched_at ? t.dispatched_at.slice(0,16) : '' %></span>
+          </a></li>
+        <% }) %>
+        </ul>
+        <a class="btn line small" href="/trips?status=DISPATCHED&range=all" style="width:100%;text-align:center">View all trips</a>
+      <% } %>
+    </section>
+  </aside>
+</div>
+
+<% if (hubSummary) { %>
         <div class="chip"><small>HUB Transfers Pending</small><b><%= hubSummary.net.pending_transfers || 0 %></b></div>
       <% } %>
     </div>

@@ -99,3 +99,17 @@ Open `http://localhost:3000` (local) or deploy using `vercel.json` on Vercel.
 
 New database columns are added automatically when the app starts, so no manual SQL is needed.
 Do not put your real `.env` into GitHub or into a ZIP you share.
+
+---
+
+## Charges, Excel, dates, attachments (latest)
+
+- **Charge Settings** (Accounts and Operators menu, Main Hub only): ON/OFF and rates for loading, unloading, handling, document, risk, ODA, door pickup and door delivery. Branches cannot open this page.
+- **Automatic charges** on every new booking, calculated on freight (quantity × unit price): loading 7%, unloading 5%, handling OFF (set a rate and switch ON when needed), document fixed ₹50, risk 0.05% of item value. A charge that is OFF is never added. Typed amounts for these charges are ignored. The booking page shows them live.
+- **Download Excel** button on Bookings, Deliveries, All Parcels, Trips, Ledger, Monthly Report, Contacts and Vehicles. The file has the same filters as the page.
+- **Date filter** (From date, To date, Today, All dates). Lists open with today's records only. Old records show only when you pick dates or All dates. Searching for a bill number looks through all dates. Pending lists (To Be Loaded, Loaded But Not Received, To Be Received, To Be Delivered, Transferred to HUB) show every pending parcel of any date so nothing is hidden.
+- **Booking attachments:** up to 3 photos or PDFs with a booking, and more can be added later from the bill page. Photos are shrunk in the browser. Files are stored in the database (table `parcel_attachments`).
+- **Dashboard** redesigned: amount to collect, payable amount with payment QR, My Booking, My Delivery, Upcoming Trips (click opens the Trips list).
+- **Trips** list redesigned: search, route, status and date filters.
+
+Install the new package once: `npm install` (adds `exceljs`).

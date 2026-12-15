@@ -32,13 +32,30 @@
   </div>
 </div>
 
-<form method="get" action="<%= basePath %>" class="row" style="margin-bottom:14px;gap:8px;flex-wrap:nowrap" role="search">
+<%
+  const qs = function(extra){
+    const o = Object.assign({}, extra);
+    if (needsViewParam) o.view = view;
+    if (hubScope && filterBranch) o.branch = filterBranch;
+    if (q) o.q = q;
+    if (dateMode === 'range') { o.from = dateFrom; o.to = dateTo; }
+    if (dateMode === 'all') o.range = 'all';
+    return Object.keys(o).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(o[k])).join('&');
+  };
+  const dateHint = dateMode === 'today' ? "Showing today's records only. Pick dates to see history." : (dateMode === 'range' ? ('Showing ' + dateFrom + ' to ' + dateTo) : (dateMode === 'all' ? 'Showing all dates' : (q ? 'Search looks through all dates' : 'Pending parcels of every date are listed. Pick dates to narrow.')));
+%>
+<form method="get" action="<%= basePath %>" class="filter-bar" role="search">
   <% if (needsViewParam) { %><input type="hidden" name="view" value="<%= view %>"><% } %>
   <% if (hubScope && filterBranch) { %><input type="hidden" name="branch" value="<%= filterBranch %>"><% } %>
-  <input type="text" name="q" value="<%= q %>" placeholder="Search by LR / bill no, name or mobile" aria-label="Search bills" style="flex:1;min-width:0">
+  <div class="fld grow"><label for="pl_q">Search</label><input id="pl_q" type="text" name="q" value="<%= q %>" placeholder="LR / bill no, name or mobile" maxlength="60"></div>
+  <div class="fld"><label for="pl_from">From date</label><input id="pl_from" type="date" name="from" value="<%= dateFrom %>"></div>
+  <div class="fld"><label for="pl_to">To date</label><input id="pl_to" type="date" name="to" value="<%= dateTo %>"></div>
   <button class="teal" type="submit">Search</button>
-  <% if (q) { %><a class="btn line" href="<%= basePath %><%= needsViewParam ? '?view=' + view : '' %>">Clear</a><% } %>
+  <a class="btn line" href="<%= basePath %><%= (needsViewParam || (hubScope && filterBranch)) ? '?' + qs({}).split('&').filter(function(x){return /^(view|branch)=/.test(x)}).join('&') : '' %>">Today</a>
+  <a class="btn line" href="<%= basePath %>?<%= qs({range:'all'}).split('&').filter(function(x){return /^(view|branch|range)=/.test(x)}).join('&') %>">All dates</a>
+  <a class="btn line dl-btn" href="/export/parcels.xlsx?<%= qs({view: view}) %>" title="Download this list as Excel">Download Excel</a>
 </form>
+<div class="mode-note"><%= dateHint %></div>
 
 <% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
 <% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>

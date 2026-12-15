@@ -1,0 +1,68 @@
+<%- include('header', {title:'Charge Settings'}) %>
+<div class="row" style="justify-content:space-between;margin-bottom:14px">
+  <div>
+    <h1 style="margin:0">Charge Settings</h1>
+    <div class="muted" style="font-size:13px">Only the Main Hub can switch charges ON or OFF and set the rates. Branches cannot change them.</div>
+  </div>
+</div>
+<% if (error) { %><div class="err" role="alert"><%= error %></div><% } %>
+<% if (ok) { %><div class="ok" role="status"><%= ok %></div><% } %>
+
+<form method="post" action="/settings/charges" class="panel" autocomplete="off">
+  <h2><span>Charges added to every new booking</span><span class="muted" style="font-weight:400;font-size:12px">Percentages are taken on freight (quantity × unit price)</span></h2>
+  <div style="overflow-x:auto">
+  <table class="cfg-tbl">
+    <thead><tr><th>Charge</th><th>ON / OFF</th><th>Rate</th><th>How it is calculated</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><strong>Loading</strong><br><span class="muted">Origin branch</span></td>
+        <td><label class="sw"><input type="checkbox" name="loading_on" value="1" <%= cfg.loading_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td><div class="unit"><input type="number" name="loading_pct" step="0.01" min="0" max="100" value="<%= cfg.loading_pct %>" aria-label="Loading percent"><b>%</b></div></td>
+        <td class="muted">Freight × loading %</td>
+      </tr>
+      <tr>
+        <td><strong>Unloading</strong><br><span class="muted">Destination branch</span></td>
+        <td><label class="sw"><input type="checkbox" name="unloading_on" value="1" <%= cfg.unloading_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td><div class="unit"><input type="number" name="unloading_pct" step="0.01" min="0" max="100" value="<%= cfg.unloading_pct %>" aria-label="Unloading percent"><b>%</b></div></td>
+        <td class="muted">Freight × unloading %</td>
+      </tr>
+      <tr>
+        <td><strong>Handling</strong><br><span class="muted">Company. OFF by default</span></td>
+        <td><label class="sw"><input type="checkbox" name="handling_on" value="1" <%= cfg.handling_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td><div class="unit"><input type="number" name="handling_pct" step="0.01" min="0" max="100" value="<%= cfg.handling_pct %>" aria-label="Handling percent"><b>%</b></div></td>
+        <td class="muted">Freight × handling %. When OFF it is not added to any bill.</td>
+      </tr>
+      <tr>
+        <td><strong>Document</strong><br><span class="muted">Company</span></td>
+        <td><label class="sw"><input type="checkbox" name="document_on" value="1" <%= cfg.document_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td><div class="unit"><b>₹</b><input type="number" name="document_amount" step="0.01" min="0" value="<%= cfg.document_amount %>" aria-label="Document charge amount"></div></td>
+        <td class="muted">Fixed amount added automatically to every bill</td>
+      </tr>
+      <tr>
+        <td><strong>Risk coverage</strong><br><span class="muted">Company</span></td>
+        <td><label class="sw"><input type="checkbox" name="risk_on" value="1" <%= cfg.risk_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td><div class="unit"><input type="number" name="risk_pct" step="0.001" min="0" max="100" value="<%= cfg.risk_pct %>" aria-label="Risk percent"><b>%</b></div></td>
+        <td class="muted">Item value × risk %. The booking page still has a tick box for each parcel.</td>
+      </tr>
+      <tr>
+        <td><strong>ODA</strong></td>
+        <td><label class="sw"><input type="checkbox" name="oda_on" value="1" <%= cfg.oda_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td class="muted">Typed in</td><td class="muted">Amount typed at booking</td>
+      </tr>
+      <tr>
+        <td><strong>Door pickup</strong></td>
+        <td><label class="sw"><input type="checkbox" name="door_pickup_on" value="1" <%= cfg.door_pickup_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td class="muted">Typed in</td><td class="muted">Amount typed at booking</td>
+      </tr>
+      <tr>
+        <td><strong>Door delivery</strong></td>
+        <td><label class="sw"><input type="checkbox" name="door_delivery_on" value="1" <%= cfg.door_delivery_on ? 'checked' : '' %>><span>On</span></label></td>
+        <td class="muted">Typed in</td><td class="muted">Amount typed at booking</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+  <p style="margin:14px 0 0"><button class="amber" type="submit">Save charge settings</button></p>
+  <p class="muted" style="font-size:12.5px;margin:10px 0 0">Changes apply to new bookings only. Bills already made keep their amounts.</p>
+</form>
+<%- include('footer') %>

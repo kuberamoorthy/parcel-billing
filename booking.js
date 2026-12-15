@@ -2,7 +2,10 @@
 (function () {
   var form = document.getElementById('bk');
   var GST = parseFloat(form.dataset.gst) || 0;
-  var RISK = parseFloat(form.dataset.risk) || 0;
+  var CFG = {};
+  try { CFG = JSON.parse(form.dataset.cfg || '{}'); } catch (e) { CFG = {}; }
+  var on = function (k) { return Number(CFG[k]) === 1; };
+  var setT = function (id, v) { var el = document.getElementById(id); if (el) el.textContent = f(v); };
   var body = document.querySelector('#items tbody');
   var ddRow = document.getElementById('dd_row');
   var ddInput = document.getElementById('door_delivery_in');
@@ -56,19 +59,22 @@
       tr.querySelector('.fr').textContent = f(amt);
       freight += amt; value += n(g('item_value'));
     });
-    var risk = document.getElementById('risk').checked ? r2(value * RISK / 100) : 0;
-    var sum = freight + risk;
+    var riskBox = document.getElementById('risk');
+    var loading = on('loading_on') ? r2(freight * n(CFG.loading_pct) / 100) : 0;
+    var unloading = on('unloading_on') ? r2(freight * n(CFG.unloading_pct) / 100) : 0;
+    var handling = on('handling_on') ? r2(freight * n(CFG.handling_pct) / 100) : 0;
+    var doc = on('document_on') ? r2(n(CFG.document_amount)) : 0;
+    var risk = on('risk_on') && riskBox && riskBox.checked ? r2(value * n(CFG.risk_pct) / 100) : 0;
+    var sum = freight + loading + unloading + handling + doc + risk;
     form.querySelectorAll('.chg').forEach(function (e) { if (!e.disabled) sum += n(e.value); });
     sum = r2(sum);
     var gst = r2(sum * GST / 100), net = Math.round(sum + gst);
     var pt = form.querySelector('[name=payment_type]:checked');
     var free = pt && pt.value === 'FREE';
-    document.getElementById('t_freight').textContent = f(free ? 0 : freight);
-    document.getElementById('t_risk').textContent = f(free ? 0 : risk);
-    document.getElementById('t_sub').textContent = f(free ? 0 : sum);
-    document.getElementById('t_gst').textContent = f(free ? 0 : gst);
-    document.getElementById('t_round').textContent = f(free ? 0 : net - (sum + gst));
-    document.getElementById('t_net').textContent = f(free ? 0 : net);
+    var z = function (v) { return free ? 0 : v; };
+    setT('t_freight', z(freight)); setT('t_loading', z(loading)); setT('t_unloading', z(unloading)); setT('t_handling', z(handling));
+    setT('t_document', z(doc)); setT('t_risk', z(risk));
+    setT('t_sub', z(sum)); setT('t_gst', z(gst)); setT('t_round', z(net - (sum + gst))); setT('t_net', z(net));
     var items = body.querySelectorAll('tr').length, kg = 0;
     body.querySelectorAll('tr').forEach(function (tr) { kg += n(tr.querySelector('[name$="[weight]"]').value); });
     var lbl = { PAID: 'Paid', TO_PAY: 'To Pay', CREDIT: 'Credit', FREE: 'Free' };
