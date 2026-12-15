@@ -22,7 +22,7 @@
     <span class="nm"><%= company %><small><%= user.is_admin ? 'Admin Control' : (canUseHub ? 'Pondicherry Main HUB' : 'Branch Operations') %></small></span>
   </a>
   <form action="/parcels" method="get" autocomplete="off"><input type="text" name="q" placeholder="Search LR no, name or mobile..." aria-label="Search parcels"></form>
-  <a class="btn emerald" href="/booking/new"><span class="plus-ico">+</span> Book Parcel</a>
+  <a class="btn emerald" href="/booking/new">Book Parcel</a>
   <span class="who">
     <span class="av"><%= user.name.charAt(0).toUpperCase() %></span>
     <span>

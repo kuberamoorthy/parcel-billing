@@ -25,7 +25,7 @@
 <div class="page-head noprint">
   <div>
     <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-      <a href="/booking" class="btn line small" style="padding:4px 9px">&larr;</a>
+      <a href="/booking" class="btn line small">Back</a>
       <span>Parcel Overview</span>
       <span class="tag <%= p.status %>"><%= p.status === 'DELIVERED' && Number(p.delivery_verified) ? 'Full Delivery' : p.status.replace('_',' ') %></span>
       <span class="tag <%= p.payment_type %>"><%= p.payment_type.replace('_',' ') %></span>
@@ -34,7 +34,7 @@
     <p class="sub">LR# <strong><%= p.lr_no %></strong> · Booked <%= p.booking_date.slice(0,16) %></p>
   </div>
   <div class="row" style="align-items:flex-start">
-    <a class="btn emerald" href="/booking/new"><span class="plus-ico">+</span> Book Parcel</a>
+    <a class="btn emerald" href="/booking/new">Book Parcel</a>
     <button type="button" class="btn indigo" onclick="window.print()">Print LR</button>
     <% if ((p.from_branch_id === user.branch_id || user.is_hub || user.is_admin) && p.status === 'BOOKED') { %>
       <form method="post" action="/parcel/<%= p.id %>/load"><button class="line">Mark Loaded</button></form>
